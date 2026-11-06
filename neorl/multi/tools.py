@@ -577,3 +577,34 @@ def assignCrowdingDist(pop):
     for i, dist in enumerate(distances):
         CrowdDist[pop[i][0]] = dist
     return CrowdDist
+
+
+def pop_to_arrays(pop, mode):
+    """
+    NEORL population dictionary -> arrays.
+
+    :param pop: (dict) {key: [x, strategy, fitness]}, fitness stored internally (negated for ``min``)
+    :param mode: (str) ``min`` or ``max``
+    :Returns X, F: (np.ndarray) X shape (N, NDIM) and F shape (N, NOBJ) in the original sense, in key order
+    """
+    keys = list(pop.keys())
+    X = np.array([pop[k][0] for k in keys])
+    F = np.array([np.atleast_1d(pop[k][2]) for k in keys], dtype=float)
+    return X, (-F if mode == 'min' else F)
+
+
+def arrays_to_pop(X, F, mode, strategy=None):
+    """
+    Arrays -> NEORL population dictionary, e.g. to use the sorting functions of this module.
+
+    :param X: (array-like) shape (N, NDIM)
+    :param F: (array-like) shape (N, NOBJ), original sense
+    :param mode: (str) ``min`` or ``max``; fitness is stored negated for ``min`` (NEORL convention)
+    :param strategy: (array-like) shape (N, NDIM) strategy vectors, or None (stored as None)
+    :Returns pop: (dict) {i: [x (list), strategy (list or None), fitness (np.ndarray, NOBJ)]}, i = 0 .. N-1
+    """
+    F = np.asarray(F, dtype=float).reshape(len(X), -1)
+    pop = defaultdict(list)
+    for i in range(len(X)):
+        pop[i] = [list(X[i]), None if strategy is None else list(strategy[i]), -F[i] if mode == 'min' else F[i]]
+    return pop

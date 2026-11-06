@@ -140,11 +140,12 @@ class ES:
         strategy = [random.uniform(self.smin,self.smax) for _ in range(self.nx)]
         return ind, strategy
 
-    def init_pop(self, x0=None, verbose=False):
+    def init_pop(self, x0=None, verbose=False, evaluate=True):
         #"""
         #Population intializer 
         #Inputs:
         #    -warmup (int): number of individuals to create and evaluate initially
+        #    -evaluate (bool): False returns the population without fitness ({key: [ind, strategy]})
         #Returns 
         #    -pop (dict): initial population in a dictionary form, looks like this
             
@@ -182,6 +183,8 @@ class ES:
                 pop[i].append(ind)
                 pop[i].append(strategy)
                 
+        if not evaluate:
+            return pop
         if self.ncores > 1:  #evaluate warmup in parallel
             core_list=[]
             for key in pop:

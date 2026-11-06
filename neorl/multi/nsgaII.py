@@ -32,7 +32,7 @@ from neorl.utils.seeding import set_neorl_seed
 
 from neorl.evolu.es import ES
 from itertools import chain
-from neorl.multi.tools import sortNondominated, sortLogNondominated, assignCrowdingDist
+from neorl.multi.tools import sortNondominated, sortLogNondominated, assignCrowdingDist, pop_to_arrays
 from neorl.utils.tools import get_population_nsga
 
 class NSGAII(ES):
@@ -59,7 +59,7 @@ class NSGAII(ES):
     :param sorting: (str) sorting type, ``standard`` or ``log``. The latter should be faster and is used as default.#Paul
     """
     def __init__ (self, mode, bounds, fit, lambda_=60, cxmode='cx2point', 
-                  alpha=0.5, cxpb=0.6, mutpb=0.3, smin=0.01, smax=0.5, clip=True, ncores=1, seed=None,sorting = 'log', **kwargs):  
+                  alpha=0.5, cxpb=0.6, mutpb=0.3, smin=0.01, smax=0.5, clip=True, ncores=1, seed=None,sorting = 'log', surrogate_model=None, **kwargs):  
         
         set_neorl_seed(seed)
         super().__init__(mode = mode, bounds = bounds, fit = fit, lambda_=lambda_, mu=lambda_, cxmode=cxmode, 
@@ -67,6 +67,12 @@ class NSGAII(ES):
 
         # new hyper-parameters #Paul
         self.sorting = sorting
+        # Optional surrogate model (an object with evolute(X) -> fitness (N, NOBJ), original sense, e.g. OFGS);
+        # can also be given to evolute()
+        self.surrogate_model = surrogate_model
+        # ask/tell state: initial population set (``_started``), individuals waiting for tell() (``_pending``)
+        self._started = False
+        self._pending = None
         def fitness_wrapper(*args, **kwargs):
             fitness = fit(*args, **kwargs) 
             if isinstance(fitness,np.ndarray):
@@ -204,100 +210,124 @@ class NSGAII(ES):
         
         return offspring
           
-    def evolute(self, ngen, x0=None, verbose=False):
-        """
-        This function evolutes the ES algorithm for number of generations.
-        
-        :param ngen: (int) number of generations to evolute
-        :param x0: (list of lists) the initial position of the swarm particles
-        :param verbose: (bool) print statistics to screen
-        
-        :return: (tuple) (best individual, best fitness, and a list of fitness history)
-        """
+    def _decode(self, x):
+        #"""Internal individual -> original variable space (grid/discrete variables decoded)."""
+        return decode_discrete_to_grid(x, self.orig_bounds, self.bounds_map) if self.grid_flag else list(x)
+
+    def _evaluate(self, pop):
+        #"""
+        #Append the fitness (internal sign: negated for ``min``) to every individual of pop ({key: [ind, strategy]}),
+        #with the surrogate model if one is set, else with fit (serial, or parallel with ncores).
+        #"""
+        keys = list(pop.keys())
+        if self.surrogate_model is not None:
+            # surrogate_model.evolute: list (N, NDIM) -> (N, NOBJ), original sense
+            F = np.asarray(self.surrogate_model.evolute([self._decode(pop[k][0]) for k in keys]), dtype=float)
+            for k, f in zip(keys, F):
+                pop[k].append(-f if self.mode == 'min' else f)
+        elif self.ncores > 1:
+            with joblib.Parallel(n_jobs=self.ncores) as parallel:
+                fitness=parallel(joblib.delayed(self.fit_worker)(pop[k][0]) for k in keys)
+            for k, f in zip(keys, fitness):
+                pop[k].append(f)
+        else: #serial calcs
+            for k in keys:
+                pop[k].append(self.fit_worker(pop[k][0]))
+
+    def _start(self, pop):
+        #"""Evaluated initial population -> current population; resets the history and the best trackers."""
+        self.population = pop
+        self._started = True
         self.es_hist={}
         self.es_hist['mean_strategy']=[]
         self.best_scores=[]
         self.best_indvs=[]
-        if x0:    
-            assert len(x0) == self.lambda_, '--error: the length of x0 ({}) (initial population) must equal to the size of lambda ({})'.format(len(x0), self.lambda_)
-            self.population=self.init_pop(x0=x0, verbose=verbose)
-        else:
-            self.population=self.init_pop(verbose=verbose)
-        self.y_opt=[-np.inf for i in range(len(self.population[1][2]))]#Paul
-        self.x_opt=[[] for i in range(len(self.population[1][2]))]
-        if len(self.population[1][2]) == 1:
+        nobj = len(next(iter(pop.values()))[2])
+        self.y_opt=[-np.inf for i in range(nobj)]#Paul
+        self.x_opt=[[] for i in range(nobj)]
+        if nobj == 1:
             print("--warning: length of output is 1, the sorting method is changed to ``standard``.")
             self.sorting = "standard"
+
+    def _next_generation(self, offspring):
+        #"""Evaluated offspring + current population -> selection of the next population and bookkeeping."""
+        # Select the next generation population
+        offspring.update(self.population) # concatenate offspring and parents dictionnaries
+        self.population = copy.deepcopy(self.select(pop=offspring, k=self.mu, nd = self.sorting))
+        if self.RLmode:  #perform RL informed ES
+            self.population=self.mix_population(self.population)
+            
+        #Paul many changes: simply provide the pareto front (add a layer of calculation)
+        if self.sorting == "standard":#Paul
+            pareto_front = sortNondominated(self.population, len(self.population))[0]
+        elif self.sorting == 'log':
+            pareto_front = sortLogNondominated(self.population, len(self.population))[0]  
+        inds_par, rwd_par=[i[1][0] for i in pareto_front], [i[1][2] for i in pareto_front]
+        self.best_scores.append(rwd_par)
+        if self.grid_flag:
+            temp_indvs = []
+            for count,elem in enumerate(inds_par):
+                temp_indvs.append(decode_discrete_to_grid(elem,self.orig_bounds,self.bounds_map))
+            self.best_indvs.append(temp_indvs)
+        else:
+            self.best_indvs.append(inds_par)
+        
+        for fitn in range(len(np.min(rwd_par,axis=0))):
+            if self.mode == 'min':
+                if  - np.min(rwd_par,axis=0)[fitn] > self.y_opt[fitn]:
+                    self.y_opt[fitn] = np.min(rwd_par,axis=0)[fitn]
+                    self.x_opt[fitn]=copy.deepcopy(inds_par[np.argmin(rwd_par,axis=0)[fitn]])
+            elif self.mode == 'max':
+                if  np.min(rwd_par,axis=0)[fitn] > self.y_opt[fitn]:
+                    self.y_opt[fitn] = np.min(rwd_par,axis=0)[fitn]
+                    self.x_opt[fitn]=copy.deepcopy(inds_par[np.argmin(rwd_par,axis=0)[fitn]])
+        #--mir
+        if self.mode=='min':#Paul
+            self.y_opt_correct=[- x for x in self.y_opt]
+        else:
+            self.y_opt_correct=self.y_opt
+
+        #mir-grid
+        if self.grid_flag:
+            self.x_opt_correct = []
+            for count,elem in enumerate([inds_par[x] for x in np.argmin(rwd_par,axis=0)]):
+                self.x_opt_correct.append(decode_discrete_to_grid(elem,self.orig_bounds,self.bounds_map))#self>x_opt
+        else:
+            self.x_opt_correct=[inds_par[x] for x in np.argmin(rwd_par,axis=0)]#inds_par#self.x_opt
+        
+        mean_strategy=[np.mean(self.population[i][1]) for i in self.population]
+        self.es_hist['mean_strategy'].append(np.mean(mean_strategy))
+        self._front = (inds_par, rwd_par, mean_strategy)  # last Pareto front, for evolute()
+
+    def evolute(self, ngen, x0=None, verbose=False, surrogate_model=None):
+        """
+        This function evolutes the NSGA-II algorithm for number of generations.
+        
+        :param ngen: (int) number of generations to evolute
+        :param x0: (list of lists) the initial position of the swarm particles
+        :param verbose: (bool) print statistics to screen
+        :param surrogate_model: (object) optional surrogate model with ``evolute(X)`` -> fitness (N, NOBJ) in the original sense (e.g. OFGS); overrides the constructor value
+        
+        :return: (tuple) (best individual, best fitness, and a list of fitness history)
+        """
+        if surrogate_model is not None:
+            self.surrogate_model = surrogate_model
+        if self.surrogate_model is not None and not hasattr(self.surrogate_model, 'evolute'):
+            raise AttributeError("surrogate_model must have an 'evolute' method (e.g. an OFGS object)")
+        if x0:    
+            assert len(x0) == self.lambda_, '--error: the length of x0 ({}) (initial population) must equal to the size of lambda ({})'.format(len(x0), self.lambda_)
+            pop=self.init_pop(x0=x0, verbose=verbose, evaluate=False)
+        else:
+            pop=self.init_pop(verbose=verbose, evaluate=False)
+        self._evaluate(pop)
+        self._start(pop)
         # Begin the evolution process
         for gen in range(1, ngen + 1):
-            # Vary the population and generate new offspring
+            # Vary the population and generate new offspring, evaluate them, select the next population
             offspring = self.GenOffspring(pop=self.population)
-            # Evaluate the individuals with an invalid fitness with multiprocessign Pool
-            # create and run the Pool
-            if self.ncores > 1:
-                core_list=[]
-                for key in offspring:
-                    core_list.append(offspring[key][0])
-
-                with joblib.Parallel(n_jobs=self.ncores) as parallel:
-                    fitness=parallel(joblib.delayed(self.fit_worker)(item) for item in core_list)
-                for ind in range(len(offspring)):
-                    offspring[ind + len(self.population)].append(fitness[ind]) 
-                
-            else: #serial calcs
-                
-                for ind in offspring.keys():
-                    fitness=self.fit_worker(offspring[ind][0])
-                    offspring[ind].append(fitness)
-        
-            
-            # Select the next generation population
-            offspring.update(self.population) # concatenate offspring and parents dictionnaries
-            self.population = copy.deepcopy(self.select(pop=offspring, k=self.mu, nd = self.sorting))
-            if self.RLmode:  #perform RL informed ES
-                self.population=self.mix_population(self.population)
-                
-            #Paul many changes: simply provide the pareto front (add a layer of calculation)
-            if self.sorting == "standard":#Paul
-                pareto_front = sortNondominated(self.population, len(self.population))[0]
-            elif self.sorting == 'log':
-                pareto_front = sortLogNondominated(self.population, len(self.population))[0]  
-            inds_par, rwd_par=[i[1][0] for i in pareto_front], [i[1][2] for i in pareto_front]
-            self.best_scores.append(rwd_par)
-            if self.grid_flag:
-                temp_indvs = []
-                for count,elem in enumerate(inds_par):
-                    temp_indvs.append(decode_discrete_to_grid(elem,self.orig_bounds,self.bounds_map))
-                self.best_indvs.append(temp_indvs)
-            else:
-                self.best_indvs.append(inds_par)
-            
-            for fitn in range(len(np.min(rwd_par,axis=0))):
-                if self.mode == 'min':
-                    if  - np.min(rwd_par,axis=0)[fitn] > self.y_opt[fitn]:
-                        self.y_opt[fitn] = np.min(rwd_par,axis=0)[fitn]
-                        self.x_opt[fitn]=copy.deepcopy(inds_par[np.argmin(rwd_par,axis=0)[fitn]])
-                elif self.mode == 'max':
-                    if  np.min(rwd_par,axis=0)[fitn] > self.y_opt[fitn]:
-                        self.y_opt[fitn] = np.min(rwd_par,axis=0)[fitn]
-                        self.x_opt[fitn]=copy.deepcopy(inds_par[np.argmin(rwd_par,axis=0)[fitn]])
-            #--mir
-            if self.mode=='min':#Paul
-                self.y_opt_correct=[- x for x in self.y_opt]
-            else:
-                self.y_opt_correct=self.y_opt
-
-            #mir-grid
-            
-            if self.grid_flag:
-                self.x_opt_correct = []
-                for count,elem in enumerate([inds_par[x] for x in np.argmin(rwd_par,axis=0)]):
-                    self.x_opt_correct.append(decode_discrete_to_grid(elem,self.orig_bounds,self.bounds_map))#self>x_opt
-            else:
-                self.x_opt_correct=[inds_par[x] for x in np.argmin(rwd_par,axis=0)]#inds_par#self.x_opt
-            
-            mean_strategy=[np.mean(self.population[i][1]) for i in self.population]
-            self.es_hist['mean_strategy'].append(np.mean(mean_strategy))
+            self._evaluate(offspring)
+            self._next_generation(offspring)
+            inds_par, rwd_par, mean_strategy = self._front
             if verbose:
                 print('##############################################################################')
                 print('NSGA-II step {}/{}, CX={}, MUT={}, MU={}, LAMBDA={}, Ncores={}'.format(gen*self.lambda_,ngen*self.lambda_, np.round(self.cxpb,2), np.round(self.mutpb,2), self.mu, self.lambda_, self.ncores))
@@ -314,7 +344,6 @@ class NSGAII(ES):
             print('------------------------ NSGA-II Summary --------------------------')
             print('Best fitness (y) found:', self.y_opt_correct)
             print('Best individual (x) found:', self.x_opt_correct)
-            #print('Length of the pareto front / length of the population: {} / {}'.format(len(self.y_opt_correct),len(self.population)))
             print('--------------------------------------------------------------') 
 
         #---update final logger
@@ -329,5 +358,62 @@ class NSGAII(ES):
         self.es_hist['local_pop'] = self.best_indvs
         
         return self.x_opt_correct, self.y_opt_correct, self.es_hist
-    
-    
+
+    #---------------------------------------------------------------------------
+    # Ask/tell interface: the caller evaluates the points (e.g. MAEO); evolute() is not used
+    #---------------------------------------------------------------------------
+    def ask(self):
+        """
+        Points to evaluate next. First call (no population yet, see ``warm_start``): a random initial
+        population of lambda_ individuals. Later calls: the offspring of the current population.
+
+        :return: (list of lists) points in the original variable space, shape (lambda_, NDIM)
+        """
+        if self._pending is not None:
+            raise RuntimeError("tell() must be called before the next ask().")
+        self._pending = self.GenOffspring(pop=self.population) if self._started else self.init_pop(evaluate=False)
+        return [self._decode(self._pending[k][0]) for k in self._pending]
+
+    def tell(self, fitness_values):
+        """
+        Fitness of the points of the last ``ask`` (same order, original sense, not negated). Completes the
+        generation: the first call sets the initial population, later calls select the next population.
+
+        :param fitness_values: (list of lists or np.ndarray) shape (lambda_, NOBJ)
+        """
+        if self._pending is None:
+            raise RuntimeError("ask() must be called before tell().")
+        if len(fitness_values) != len(self._pending):
+            raise ValueError("tell: received {} fitness values but {} were asked.".format(len(fitness_values), len(self._pending)))
+        F = np.asarray(fitness_values, dtype=float).reshape(len(self._pending), -1)  # (N, NOBJ)
+        pop, self._pending = self._pending, None
+        for k, f in zip(pop, F):
+            pop[k].append(-f if self.mode == 'min' else f)
+        if self._started:
+            self._next_generation(pop)
+        else:
+            self._start(pop)
+
+    def warm_start(self, x0, y0):
+        """
+        Start from a population with known fitness (no evaluation), e.g. after a migration in MAEO; continue
+        with ``ask``/``tell``. Strategy vectors are drawn as in ``evolute(x0=...)``.
+
+        :param x0: (list of lists) shape (lambda_, NDIM), original variable space
+        :param y0: (list of lists or np.ndarray) shape (lambda_, NOBJ), original sense
+        """
+        assert len(x0) == self.lambda_, '--error: the length of x0 ({}) (initial population) must equal to the size of lambda ({})'.format(len(x0), self.lambda_)
+        self._started = False
+        self._pending = self.init_pop(x0=[list(x) for x in x0], evaluate=False)
+        self.tell(y0)
+
+    def get_population(self):
+        """
+        Current population as arrays.
+
+        :return: X (np.ndarray) shape (N, NDIM), original variable space; F (np.ndarray) shape (N, NOBJ), original sense
+        """
+        X, F = pop_to_arrays(self.population, self.mode)
+        if self.grid_flag:
+            X = np.array([self._decode(x) for x in X])
+        return X, F
