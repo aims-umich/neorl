@@ -22,6 +22,7 @@
 
 from operator import itemgetter
 import bisect
+import math
 
 import pandas as pd
 import numpy as np
@@ -608,3 +609,236 @@ def arrays_to_pop(X, F, mode, strategy=None):
     for i in range(len(X)):
         pop[i] = [list(X[i]), None if strategy is None else list(strategy[i]), -F[i] if mode == 'min' else F[i]]
     return pop
+
+
+###########################################################################
+# Array-based helpers (population as arrays, through arrays_to_pop)       #
+###########################################################################
+
+def nondominated_fronts(F, mode):
+    """
+    Non-dominated fronts of an objective array, with the NEORL sorting of this module (through arrays_to_pop).
+
+    :param F: (array-like) shape (N, NOBJ), original sense
+    :param mode: (str) ``min`` or ``max``
+    :Returns fronts: (list of lists) row indices of F per front; fronts[0] is the non-dominated front
+    """
+    F = np.asarray(F, dtype=float).reshape(len(F), -1)
+    pop = arrays_to_pop(np.zeros((len(F), 0)), F, mode)
+    sorter = sortLogNondominated if F.shape[1] > 1 else sortNondominated
+    return [[k for k, _ in front] for front in sorter(pop, len(pop))]
+
+
+def ind_performance_metric(population, mode="min"):
+    """
+    Normalized performance score of every individual (higher is better): front rank, plus a diversity part
+    (distance from the worst corner and crowding distance in the individual's front) scaled to stay within the
+    band of one front.
+
+    :param population: (array-like) objectives, shape (N, NOBJ), original sense
+    :param mode: (str) ``min`` or ``max``
+    :Returns score: (np.ndarray) shape (N,)
+    """
+    population = np.array(population, dtype=float)
+    n = len(population)
+    pop = arrays_to_pop(np.zeros((n, 0)), population, mode)
+    sorter = sortLogNondominated if population.shape[1] > 1 else sortNondominated
+
+    # Front rank and crowding distance (per front: finite distances min-max scaled to [0, 1], boundary points 1)
+    ranks = np.zeros(n, dtype=int)
+    crowding_distance = np.zeros(n)
+    for r, front in enumerate(sorter(pop, n)):
+        cd = assignCrowdingDist(front)  # {row index: distance}
+        idx = np.array(list(cd.keys()), dtype=int)
+        d = np.array([cd[i] for i in idx], dtype=float)
+        finite = np.isfinite(d)
+        if np.any(finite):
+            v = d[finite]
+            d[finite] = (v - v.min()) / (v.max() - v.min() + 1e-10)
+        d[~finite] = 1.0
+        ranks[idx] = r
+        crowding_distance[idx] = d
+
+    # Distance from the worst corner (nadir of the population)
+    reference = np.max(population, axis=0) if mode == "min" else np.min(population, axis=0)
+    distances = np.linalg.norm(population - reference, axis=1)
+    reference_distance = distances / (np.max(distances) + 1e-10)
+
+    # Rank component (ranks are 0 .. max_rank; 1 is added for the scaling)
+    max_rank = np.max(ranks)
+    rank_component = 1 - ((ranks + 1) / (max_rank + 1)) if max_rank > 0 else np.ones_like(ranks)
+
+    # Strict front separation: the diversity part is scaled to fit within 1/(max_rank + 2)
+    diversity_band = 1 / ((max_rank + 1) + 1)
+    diversity_component = (reference_distance + crowding_distance) / 2
+    return rank_component + diversity_component * diversity_band
+
+
+###########################################################################
+# Hypervolume: exact (recursive) for small fronts, adaptive Monte Carlo    #
+# for large ones                                                           #
+###########################################################################
+
+def hypervolume_nd(pareto_points, reference_point, mode="min", convergence_tol=0.005, max_total_samples=500000, approx_thresh=2e5):
+    """
+    Recursive nD hypervolume calculation with adaptive Monte Carlo approximation fallback.
+    Uses exact calculation when cost is low, Monte Carlo when exact is too expensive. 
+    
+    Args:
+        pareto_points: List of points on the Pareto front
+        reference_point: Reference (nadir) point for hypervolume calculation
+        mode: "min" or "max" optimization mode
+        convergence_tol: Relative convergence tolerance for MC (default 0.005 = 0.5%)
+        approx_thresh: Threshold for switching to MC approximation (default 2e5)
+    
+    Returns:
+        Hypervolume value
+    """
+    if len(pareto_points) == 0:
+        return 0.0
+
+    # Transform max problems to min problems by negating coordinates
+    if mode == "max":
+        ref = [-x for x in reference_point]
+        pts = [[-x for x in p] for p in pareto_points]
+    else:
+        ref = list(reference_point)
+        pts = [list(p) for p in pareto_points]
+
+    # Filter to keep only points that contribute to HV and get non-dominated front
+    pts = [p for p in pts if all(p[d] <= ref[d] for d in range(len(ref)))]
+    if not pts:
+        return 0.0
+    
+    # Determine if exact calculation is feasible
+    n = len(pts)
+    d = len(ref)
+    
+    exact_hv_flag = (n**(d-2) * math.log(max(n, 2))) <= approx_thresh
+
+    if exact_hv_flag:
+        fronts = nondominated_fronts(pts, mode="min")  # Always use min for filtered points
+        pts = [pts[i] for i in fronts[0]] if fronts and fronts[0] else []
+    
+    if not pts:
+        return 0.0
+    
+    if exact_hv_flag:
+        # Use exact recursive calculation
+        return _hv_recursive(pts, ref, d)
+    else:
+        # Use adaptive Monte Carlo approximation
+        return _hv_monte_carlo_adaptive(pts, ref, d, convergence_tol, max_total_samples)
+
+def _hv_recursive(points, ref, dim):
+    """Helper function for exact recursive hypervolume calculation."""
+    if not points:
+        return 0.0
+    if dim == 1:
+        # 1D union length = ref - min(points)
+        best = min(p[0] for p in points)
+        return max(0.0, ref[0] - best)
+
+    # sort ascending by the last dimension
+    points = sorted(points, key=lambda x: x[dim - 1])
+
+    total = 0.0
+    prev = ref[dim - 1]
+    # sweep from worse (larger last-dim value) down to better
+    for i in range(len(points) - 1, -1, -1):
+        z = points[i][dim - 1]
+        height = prev - z
+        if height > 0:
+            # subset: all points whose last-dim <= current threshold z
+            subset = [q[:dim - 1] for q in points[:i + 1]]
+            total += height * _hv_recursive(subset, ref[:dim - 1], dim - 1)
+        prev = z
+    return total
+
+def _compute_box_volume(points, nadir, dim):
+    """Compute the bounding box volume for Monte Carlo sampling."""
+    box_volume = 1.0
+    bounds_min = []
+    bounds_max = []
+    
+    for d in range(dim):
+        bounds_min.append(min(p[d] for p in points))
+        bounds_max.append(nadir[d])
+        box_volume *= (bounds_max[d] - bounds_min[d])
+    
+    return box_volume, bounds_min, bounds_max
+
+def _hv_monte_carlo_batch(points, bounds_min, bounds_max, dim, n_samples):
+    """
+    Run a single batch of Monte Carlo sampling for hypervolume estimation.
+    Returns the count of samples in the dominated region.
+    """
+    # Generate random samples
+    samples = np.random.uniform(
+        low=bounds_min,
+        high=bounds_max,
+        size=(n_samples, dim)
+    )
+    
+    # Convert points to NumPy array for vectorized operations
+    points_array = np.array(points)  # shape: (n_points, dim)
+    
+    # Vectorized dominance check
+    # Broadcasting: points_array[:, None, :] creates shape (n_points, 1, dim)
+    # Compares with samples of shape (n_samples, dim)
+    # Result has shape (n_points, n_samples, dim)
+    dominates_per_dim = points_array[:, None, :] <= samples
+    
+    # Check if ALL dimensions are dominated for each (point, sample) pair
+    dominates = dominates_per_dim.all(axis=2)  # shape: (n_points, n_samples)
+    
+    # Count samples dominated by ANY point
+    count = dominates.any(axis=0).sum()
+    
+    return int(count)
+
+def _hv_monte_carlo_adaptive(points, nadir, dim, convergence_tol, max_total_samples):
+    """
+    Adaptive Monte Carlo approximation of hypervolume with convergence checking.
+    """
+    if not points:
+        return 0.0
+    
+    # Calculate bounding box
+    box_volume, bounds_min, bounds_max = _compute_box_volume(points, nadir, dim)
+    
+    if box_volume <= 0:
+        return 0.0
+    
+    # Determine batch size based on box volume (logarithmic scaling)
+    base_samples = 5000
+    batch_size = int(base_samples * max(1, math.log10(1 + box_volume)))
+    batch_size = max(5000, min(batch_size, 50000))  # Clamp between 5k and 50k
+    
+    # Adaptive sampling with convergence check
+    total_count = 0
+    total_samples = 0
+    prev_estimate = 0.0
+    min_batches = 3
+    batch_num = 0
+    
+    while total_samples < max_total_samples:
+        # Run a batch
+        count = _hv_monte_carlo_batch(points, bounds_min, bounds_max, dim, batch_size)
+        total_count += count
+        total_samples += batch_size
+        batch_num += 1
+        
+        # Compute current estimate
+        current_estimate = box_volume * (total_count / total_samples)
+        
+        # Check convergence after minimum batches
+        if batch_num >= min_batches:
+            if prev_estimate > 0:
+                relative_change = abs(current_estimate - prev_estimate) / prev_estimate
+                if relative_change < convergence_tol:
+                    break
+        
+        prev_estimate = current_estimate
+    
+    return box_volume * (total_count / total_samples)
