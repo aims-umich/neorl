@@ -1,5 +1,4 @@
 import numpy as np
-import pandas as pd
 from scipy.stats import qmc
 from scipy.interpolate import RBFInterpolator
 from sklearn.gaussian_process import GaussianProcessRegressor

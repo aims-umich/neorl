@@ -23,6 +23,7 @@
 from operator import itemgetter
 import bisect
 import math
+import random
 
 import pandas as pd
 import numpy as np
@@ -842,3 +843,52 @@ def _hv_monte_carlo_adaptive(points, nadir, dim, convergence_tol, max_total_samp
         prev_estimate = current_estimate
     
     return box_volume * (total_count / total_samples)
+
+###########################################################################
+# Sampling Helpers for MAEO                                               #
+###########################################################################
+
+# Migration sampling helpers
+def multinomial_sample(n, probabilities):
+    """
+    Pure Python implementation of multinomial sampling.
+    """
+    if abs(sum(probabilities) - 1.0) > 1e-10:
+        # Normalize probabilities if they don't sum to 1
+        total = sum(probabilities)
+        probabilities = [p/total for p in probabilities]
+    
+    counts = [0] * len(probabilities)
+    
+    # Generate n random samples
+    for _ in range(n):
+        # Generate random number between 0 and 1
+        rand_val = random.random()
+        
+        # Find which category this sample falls into
+        cumulative_prob = 0.0
+        for i, prob in enumerate(probabilities):
+            cumulative_prob += prob
+            if rand_val <= cumulative_prob:
+                counts[i] += 1
+                break
+    
+    return counts
+
+def binomial_sample(n, p):
+    """
+    Pure Python implementation of binomial sampling.
+    Sample from Binomial(n, p) distribution.
+    """
+    if n <= 0:
+        return 0
+    if p <= 0:
+        return 0
+    if p >= 1:
+        return n
+    
+    count = 0
+    for _ in range(n):
+        if random.random() < p:
+            count += 1
+    return count
