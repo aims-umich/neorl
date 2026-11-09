@@ -6,18 +6,16 @@ Change Log
 Stable Releases (for users)
 ------------------------------
 
-Release 1.10.0 (unreleased)
+Release 1.10.0 (2026-11-09)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: bash
 
   pip install neorl==1.10.0
 
-- Introducing the multiobjective island ensemble MAEO (``neorl.MAEO``): NSGA-II/NSGA-III islands with their own settings, one parallel pool for the fitness evaluations of all islands, hypervolume-based migration, a convergence help phase, integer and grid variables, and an optional OFGS surrogate model on every island.
-- Introducing the online surrogate-assisted framework OFGS (``neorl.OFGS``): neural network, radial basis function, and Gaussian process surrogates, a real-evaluation ratio that follows the surrogate accuracy, adaptive sampling, and constraint handling; used with NSGA-II/NSGA-III or on the MAEO islands.
-- NSGA-II and NSGA-III: new ask/tell interface (``ask``, ``tell``, ``warm_start``, ``get_population``) and an optional ``surrogate_model`` argument. Results of ``evolute`` are unchanged.
-- New array-based multiobjective tools in ``neorl.multi.tools``: ``pop_to_arrays``, ``arrays_to_pop``, ``nondominated_fronts``, ``ind_performance_metric``, and ``hypervolume_nd``.
-- New examples (``ex_maeo.py``, ``ex_ofgs.py``, ``ex_maeo_ofgs.py``), unit tests run by ``neorl --test``, and documentation pages for MAEO and OFGS.
+- Introducing multiobjective ensemble algorithm MAEO, surrogate-assisted optimization framework OFGS, and an optional OFGS surrogate model option on every MAEO island.
+- NSGA-II and NSGA-III: new ask/tell interface (ask, tell, warm_start, get_population) and an optional surrogate_model argument.
+- Updated multiobjective tools to support MAEO and OFGS algorithms.
 
 Release 1.9 (2026-09-16)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
