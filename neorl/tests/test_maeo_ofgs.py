@@ -23,7 +23,7 @@ def test_maeo_ofgs():
     models = [{'model_type': 'Radial-Basis-Functions', 'min_retrain_size': 16},
               {'model_type': 'Neural-Network', 'hidden_layers': [16, 16], 'max_epochs': 20, 'min_retrain_size': 16}]
     surrogates = [OFGS(fit_func=None, mode='min', bounds=BOUNDS, Ngen=6, model_args=m,
-                       init_args={'separate_initialization': False}, adap_samp_args={'N_candidates': 2000},
+                       init_args={'separate_initialization': False},
                        seed=i + 1, verbose=0) for i, m in enumerate(models)] + [None]
 
     maeo = MAEO(mode='min', bounds=BOUNDS, fit=dtlz2, optimizers=islands, gen_per_cycle=2, n_obj=NOBJ,

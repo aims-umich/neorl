@@ -28,7 +28,6 @@ surrogate = OFGS(fit_func=dtlz2, mode='min', bounds=BOUNDS, Ngen=ngen,
                  init_args={'separate_initialization': False, 'perma_test_size': 30},
                  model_args={'model_type': 'Neural-Network', 'hidden_layers': [16, 16], 'max_epochs': 50,
                              'min_retrain_size': 30},
-                 adap_samp_args={'N_candidates': 5000},   #random candidate pool for the adaptive points
                  ncores=1, seed=1, verbose=0)
 
 #setup and evolute NSGA-III; every generation is evaluated through the surrogate

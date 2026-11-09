@@ -14,6 +14,7 @@ from joblib import Parallel, delayed
 from neorl.multi.tools import ind_performance_metric, hypervolume_nd
 import warnings
 import math
+import itertools
 import time
 import json
 import csv
@@ -761,8 +762,9 @@ class OFGS:
 
     def _validate_adap_samp_args(self):
         """Check values of the adaptive sampling settings"""
-        if int(self.adap_samp_args['N_candidates']) <= 0:
-            raise ValueError("adap_samp_args['N_candidates'] must be positive")
+        n_cand = self.adap_samp_args['N_candidates']
+        if n_cand is not None and (int(n_cand) != n_cand or n_cand <= 0):
+            raise ValueError("adap_samp_args['N_candidates'] must be None (automatic size) or a positive integer")
         if self.adap_samp_type == "kNN-Residual-Error":
             if int(self.adap_samp_args['knn_k']) <= 0:
                 raise ValueError("adap_samp_args['knn_k'] must be positive")
@@ -779,8 +781,9 @@ class OFGS:
     def _default_adap_samp_args(self, adap_samp_type=None):
         """Default type-specific adaptive sampling settings (without the common keys of ADAP_COMMON)"""
         adap_samp_type = adap_samp_type or self.adap_samp_type
-        # N_candidates: size of the random candidate pool the adaptive points are chosen from
-        args = {'N_candidates': 100000}
+        # N_candidates: size of the candidate pool (scrambled Sobol points) the adaptive points are chosen from;
+        # None: clip(max(1500 * NDIM, 200 * n_adapt), 5000, 50000), see _n_candidates()
+        args = {'N_candidates': None}
         if adap_samp_type == "kNN-Residual-Error":
             args.update({
                 'knn_k': 5,               # Number of neighbors to consider
@@ -1364,17 +1367,8 @@ class OFGS:
         if self.verbose:
             print(f"Performing {self.adap_samp_type} adaptive sampling for {n_points} points")
         
-        # Generate uniform random candidate points, one column per variable; shape (n_candidates, NDIM)
-        n_candidates = max(int(self.adap_samp_args['N_candidates']), n_points)
-        columns = []
-        for key, bound_info in self.bounds.items():
-            var_type, lower, upper = bound_info
-            if var_type == "int":
-                columns.append(self.rng.integers(lower, upper + 1, size=n_candidates).astype(object))
-            else:
-                columns.append(self.rng.uniform(lower, upper, size=n_candidates).astype(object))
-        # Object columns hold plain Python int/float values per variable type, as in the rest of the class
-        candidates = [list(row) for row in zip(*columns)]
+        # Candidate pool: float array, shape (n_candidates, NDIM)
+        candidates = self._candidate_pool(self._n_candidates(n_points))
         
         if self.adap_samp_type == "Expected-Improvement":
             selected_points = self._expected_improvement_sampling(candidates, n_points)
@@ -1389,8 +1383,48 @@ class OFGS:
         elif self.adap_samp_type == "Maximin-Distance-Bests":
             selected_points = self._maximin_distance_bests_sampling(candidates, n_points, selected_opt_points)
 
+        # Selected rows -> points in the original variable space (int variables as Python int)
+        selected_points = [self._to_point(x) for x in selected_points]
         self._validate_bounds(selected_points)
         return selected_points
+
+    def _n_candidates(self, n_points):
+        """
+        Size of the candidate pool for n_points adaptive points: adap_samp_args['N_candidates'] when given, else
+        clip(max(1500 * NDIM, 200 * n_points), 5000, 50000); at least n_points. When all variables are integers,
+        at most the number of distinct points.
+        """
+        given = self.adap_samp_args['N_candidates']
+        if given is not None:
+            n = int(given)
+        else:
+            n = int(np.clip(max(1500 * self.NDIM, 200 * n_points), 5000, 50000))
+        n = max(n, n_points)
+        if all(b[0] == 'int' for b in self.bounds.values()):
+            n = min(n, math.prod(int(b[2]) - int(b[1]) + 1 for b in self.bounds.values()))
+        return n
+
+    def _candidate_pool(self, n):
+        """
+        Candidate points for adaptive sampling, float array of shape (n, NDIM): the first n points of a scrambled
+        Sobol sequence (self.rng) scaled to the bounds; integer variables take each of their values with equal
+        probability. When all variables are integers and n equals the number of distinct points, all of them.
+        """
+        bounds = list(self.bounds.values())
+        lower = np.array([b[1] for b in bounds], dtype=float)  # (NDIM,)
+        upper = np.array([b[2] for b in bounds], dtype=float)
+        is_int = np.array([b[0] == 'int' for b in bounds])
+        if is_int.all() and n == math.prod(int(b[2]) - int(b[1]) + 1 for b in bounds):
+            return np.array(list(itertools.product(*[range(int(b[1]), int(b[2]) + 1) for b in bounds])), dtype=float)
+        u = qmc.Sobol(d=self.NDIM, scramble=True, seed=self.rng).random_base2(int(math.ceil(math.log2(max(n, 2)))))[:n]
+        X = lower + u * (upper - lower)
+        X[:, is_int] = np.minimum(np.floor(lower[is_int] + u[:, is_int] * (upper[is_int] - lower[is_int] + 1)),
+                                  upper[is_int])
+        return X
+
+    def _to_point(self, x):
+        """Row of a candidate array -> list in the original variable space (int variables as Python int)."""
+        return [int(round(v)) if b[0] == 'int' else float(v) for v, b in zip(x, self.bounds.values())]
     
     def _expected_improvement_sampling(self, candidates, n_points):
         """Expected Improvement sampling strategy"""
@@ -1464,7 +1498,7 @@ class OFGS:
         pick. Unchosen candidates are never compared with each other. Distances are measured
         on standardized inputs (self.scaler_X).
 
-        candidates : list of lists, shape (n_candidates, NDIM)
+        candidates : np.ndarray (float), shape (n_candidates, NDIM)
         selected_opt_points : list of lists, shape (n_opt, NDIM), or None
         """
         ref_points, _ = self._all_evaluated()  # training pool, held and validation points
@@ -1516,7 +1550,7 @@ class OFGS:
         """
         Maximum dropout epistemic uncertainty: the n_points candidates with the largest MC-dropout spread
         (standard deviation over mc_passes stochastic passes, standardized outputs, mean over objectives).
-        candidates : list of lists, shape (n_candidates, NDIM)
+        candidates : np.ndarray (float), shape (n_candidates, NDIM)
         """
         if self.model_type != "Neural-Network" or self.model_args['dropout_rate'] <= 0:
             raise ValueError("Dropout-Epistemic-Uncertainty sampling needs a Neural-Network with dropout_rate > 0")
@@ -1533,7 +1567,7 @@ class OFGS:
         ceil(shortlist_factor x n_points) candidates (same reference set), the surrogate predicts them, and the
         n_points with the highest performance score (_performance_scores: ind_performance_metric over the
         shortlist for several objectives, the fitness for one; constrained objectives, _apply_constraints) are returned.
-        candidates : list of lists, shape (n_candidates, NDIM)
+        candidates : np.ndarray (float), shape (n_candidates, NDIM)
         """
         n_short = min(len(candidates), max(n_points, int(math.ceil(self.adap_samp_args['shortlist_factor'] * n_points))))
         shortlist = self._maximin_distance_sampling(candidates, n_short, selected_opt_points)

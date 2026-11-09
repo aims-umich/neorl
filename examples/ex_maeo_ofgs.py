@@ -34,7 +34,6 @@ models = [{'model_type': 'Radial-Basis-Functions', 'min_retrain_size': 20},
           {'model_type': 'Gaussian-Process', 'min_retrain_size': 20, 'n_restarts_optimizer': 0}]
 surrogates = [OFGS(fit_func=None, mode='min', bounds=BOUNDS, Ngen=8, model_args=m,
                    init_args={'separate_initialization': False},
-                   adap_samp_args={'N_candidates': 5000},   #random candidate pool for the adaptive points
                    seed=i + 1, verbose=0)
               for i, m in enumerate(models)]
 

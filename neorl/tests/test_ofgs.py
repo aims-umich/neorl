@@ -22,7 +22,7 @@ def test_ofgs():
                        {'model_type': 'Radial-Basis-Functions', 'min_retrain_size': 30}]:
         surrogate = OFGS(fit_func=dtlz2, mode='min', bounds=BOUNDS, Ngen=ngen,
                          init_args={'separate_initialization': False, 'perma_test_size': 30},
-                         model_args=model_args, adap_samp_args={'N_candidates': 2000},
+                         model_args=model_args,
                          ncores=1, seed=1, verbose=0)
         nsgaiii = NSGAIII(mode='min', bounds=BOUNDS, fit=dtlz2, lambda_=lambda_, mutpb=0.35, cxmode='blend',
                           cxpb=0.65, ncores=1, p=12, sorting='log', seed=1, surrogate_model=surrogate)
