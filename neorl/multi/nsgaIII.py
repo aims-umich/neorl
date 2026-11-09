@@ -36,7 +36,7 @@ from neorl.multi.tools import sortNondominated, sortLogNondominated, find_extrem
 from neorl.utils.tools import get_population_nsga
 
 class NSGAIII(ES):
-    """
+    r"""
     Parallel Fast Non-dominated Sorting Gentic Algorithm - III
     
     Only the seleciton operator differ from classical GA implementation. Hence, we choose create a subclass

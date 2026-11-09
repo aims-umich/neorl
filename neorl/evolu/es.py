@@ -31,7 +31,7 @@ from neorl.utils.seeding import set_neorl_seed
 from neorl.utils.tools import get_population, check_mixed_individual
 
 class ES:
-    """
+    r"""
     Parallel Evolution Strategies
     
     :param mode: (str) problem type, either ``min`` for minimization problem or ``max`` for maximization
