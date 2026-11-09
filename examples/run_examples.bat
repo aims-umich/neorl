@@ -35,6 +35,10 @@ python ex_hho.py
 if ERRORLEVEL 1 PAUSE
 python ex_jaya.py
 if ERRORLEVEL 1 PAUSE
+python ex_maeo.py
+if ERRORLEVEL 1 PAUSE
+python ex_maeo_ofgs.py
+if ERRORLEVEL 1 PAUSE
 python ex_mfo.py
 if ERRORLEVEL 1 PAUSE
 python ex_mixedea.py
@@ -44,6 +48,8 @@ if ERRORLEVEL 1 PAUSE
 python ex_nga.py
 if ERRORLEVEL 1 PAUSE
 python ex_nhho.py 5
+if ERRORLEVEL 1 PAUSE
+python ex_ofgs.py
 if ERRORLEVEL 1 PAUSE
 python ex_parallelrl.py
 if ERRORLEVEL 1 PAUSE

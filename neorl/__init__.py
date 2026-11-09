@@ -85,3 +85,5 @@ from neorl.hybrid.edev import EDEV
 from neorl.hybrid.epso import EPSO
 from neorl.multi.nsgaII import NSGAII
 from neorl.multi.nsgaIII import NSGAIII
+from neorl.hybrid.maeo import MAEO
+from neorl.hybrid.ofgs import OFGS
