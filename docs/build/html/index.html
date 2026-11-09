@@ -3,10 +3,11 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en" data-content_root="./">
 <head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta charset="utf-8" />
+  <meta name="readthedocs-addons-api-version" content="1"><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Welcome to NEORL Website! &mdash; NEORL 1.9.0 documentation</title>
+  <title>Welcome to NEORL Website! &mdash; NEORL 1.10.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/css/theme_overrides.css?v=8fd5583c" />
@@ -14,10 +15,11 @@
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=c4cb232b"></script>
+      <script src="_static/documentation_options.js?v=1d24b1d9"></script>
       <script src="_static/doctools.js?v=fd6eb6e6"></script>
       <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/js/theme.js"></script>
+    <script src="_static/js/versions.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
     <link rel="next" title="General Guide" href="guide/guide.html" /> 
@@ -35,6 +37,10 @@
             NEORL
               <img src="_static/logo.png" class="logo" alt="Logo"/>
           </a>
+              <div class="switch-menus">
+                <div class="version-switch"></div>
+                <div class="language-switch"></div>
+              </div>
 <div role="search">
   <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
     <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
@@ -87,13 +93,13 @@
 <a class="reference internal image-reference" href="_images/logo.png"><img alt="alternate text" class="align-right" height="188" src="_images/logo.png" width="266" />
 </a>
 <p>NEORL (<strong>N</strong>euro<strong>E</strong>volution <strong>O</strong>ptimisation with <strong>R</strong>einforcement <strong>L</strong>earning) is a set of implementations of hybrid algorithms combining neural networks and evolutionary computation based on a wide range of machine learning and evolutionary intelligence architectures. NEORL aims to solve large-scale optimization problems relevant to operation &amp; optimisation research, engineering, business, and other disciplines.</p>
-<p>Github repository: <a class="reference external" href="https://github.com/mradaideh/neorl">https://github.com/mradaideh/neorl</a></p>
-<p>NEORL paper: <a class="reference external" href="https://arxiv.org/abs/2112.07057">https://arxiv.org/abs/2112.07057</a></p>
+<p>Github repository: <a class="reference external" href="https://github.com/aims-umich/neorl/">https://github.com/aims-umich/neorl/</a></p>
+<p>NEORL paper: <a class="reference external" href="https://doi.org/10.1016/j.nucengdes.2023.112423">https://doi.org/10.1016/j.nucengdes.2023.112423</a></p>
 <section id="copyright">
 <h2>Copyright<a class="headerlink" href="#copyright" title="Link to this heading"></a></h2>
-<a class="reference internal image-reference" href="_images/copyright.png"><img alt="alternate text" class="align-right" height="96" src="_images/copyright.png" width="338" />
+<a class="reference internal image-reference" href="_images/copyright.png"><img alt="alternate text" class="align-right" height="194" src="_images/copyright.png" width="353" />
 </a>
-<p>This repository and its content are copyright of <a class="reference external" href="https://www.exeloncorp.com/">Exelon Corporation</a> © in collaboration with <a class="reference external" href="https://web.mit.edu/nse/">MIT Nuclear Science and Engineering</a>  2021. All rights reserved.</p>
+<p>This repository and its content are copyright of <a class="reference external" href="https://www.exeloncorp.com/">Exelon Corporation</a> © in collaboration with <a class="reference external" href="https://web.mit.edu/nse/">MIT Nuclear Science and Engineering</a>  2021. NEORL is currently maintained by <a class="reference external" href="https://www.aims-umich.com/">Artificial Intelligence and Multiphysics Simulations (AIMS) Lab</a> at the <a class="reference external" href="https://ners.engin.umich.edu/">University of Michigan NERS</a> 2023. All rights reserved.</p>
 <p>You can read the first successful application of NEORL for nuclear fuel optimisation in this <a class="reference external" href="https://news.mit.edu/2020/want-cheaper-nuclear-energy-turn-design-process-game-1217">News Article</a>.</p>
 </section>
 <section id="user-guide">
@@ -149,18 +155,24 @@
 </section>
 <section id="projects-papers-using-neorl">
 <h2>Projects/Papers Using NEORL<a class="headerlink" href="#projects-papers-using-neorl" title="Link to this heading"></a></h2>
-<p>1- Radaideh, M. I., Wolverton, I., Joseph, J., Tusar, J. J., Otgonbaatar, U., Roy, N., Forget, B., Shirvan, K. (2021). Physics-informed reinforcement learning optimization of nuclear assembly design. <em>Nuclear Engineering and Design</em>, <strong>372</strong>, p. 110966 <a class="reference external" href="https://doi.org/10.1016/j.nucengdes.2020.110966">[LINK1]</a>.</p>
-<p>2- Radaideh, M. I., Shirvan, K. (2021). Rule-based reinforcement learning methodology to inform evolutionary algorithms for constrained optimization of engineering applications. <em>Knowledge-Based Systems</em>, <strong>217</strong>, p. 106836 <a class="reference external" href="https://doi.org/10.1016/j.knosys.2021.106836">[LINK2]</a>.</p>
-<p>3- Radaideh, M. I., Forget, B., Shirvan, K. (2021). Large-scale design optimisation of boiling water reactor bundles with neuroevolution. Annals of Nuclear Energy, 160, 108355 <a class="reference external" href="https://doi.org/10.1016/j.anucene.2021.108355">[LINK3]</a>.</p>
+<p>1- Erdem, O. F., Price, D., Seurin, P., &amp; Radaideh, M. I. (2026). MAEO: Scalable Multiobjective Animorphic Ensemble Optimization for large-scale optimization applications. Nuclear Engineering and Design, <strong>458</strong>, p. 115156 <a class="reference external" href="10.1016/j.nucengdes.2026.115156">[LINK1]</a>.</p>
+<p>2- Price, D., Radaideh, M. I. (2023). Animorphic ensemble optimization: a large-scale island model. Neural Computing and Applications, 35(4), 3221-3243 <a class="reference external" href="https://doi.org/10.1007/s00521-022-07878-y">[LINK2]</a>.</p>
+<p>3- Radaideh, M. I., Du, K., Seurin, P., Seyler, D., Gu, X., Wang, H., &amp; Shirvan, K. (2023). NEORL: NeuroEvolution Optimization with Reinforcement Learning—Applications to carbon-free energy systems. Nuclear Engineering and Design, <strong>412</strong>, p. 112423 <a class="reference external" href="10.1016/j.nucengdes.2023.112423">[LINK3]</a>.</p>
+<p>4- Radaideh, M. I., Wolverton, I., Joseph, J., Tusar, J. J., Otgonbaatar, U., Roy, N., Forget, B., Shirvan, K. (2021). Physics-informed reinforcement learning optimization of nuclear assembly design. <em>Nuclear Engineering and Design</em>, <strong>372</strong>, p. 110966 <a class="reference external" href="https://doi.org/10.1016/j.nucengdes.2020.110966">[LINK4]</a>.</p>
+<p>5- Radaideh, M. I., Shirvan, K. (2021). Rule-based reinforcement learning methodology to inform evolutionary algorithms for constrained optimization of engineering applications. <em>Knowledge-Based Systems</em>, <strong>217</strong>, p. 106836 <a class="reference external" href="https://doi.org/10.1016/j.knosys.2021.106836">[LINK5]</a>.</p>
+<p>6- Radaideh, M. I., Forget, B., Shirvan, K. (2021). Large-scale design optimisation of boiling water reactor bundles with neuroevolution. Annals of Nuclear Energy, 160, 108355 <a class="reference external" href="https://doi.org/10.1016/j.anucene.2021.108355">[LINK6]</a>.</p>
 </section>
 <section id="citing-the-project">
 <h2>Citing the Project<a class="headerlink" href="#citing-the-project" title="Link to this heading"></a></h2>
 <p>To cite this repository in publications:</p>
-<div class="highlight-bibtex notranslate"><div class="highlight"><pre><span></span><span class="nc">@article</span><span class="p">{</span><span class="nl">radaideh2021neorl</span><span class="p">,</span>
-<span class="w">  </span><span class="na">title</span><span class="p">=</span><span class="s">{NEORL: NeuroEvolution Optimization with Reinforcement Learning}</span><span class="p">,</span>
-<span class="w">  </span><span class="na">author</span><span class="p">=</span><span class="s">{Radaideh, Majdi I and Du, Katelin and Seurin, Paul and Seyler, Devin and Gu, Xubo and Wang, Haijia and Shirvan, Koroush}</span><span class="p">,</span>
-<span class="w">  </span><span class="na">journal</span><span class="p">=</span><span class="s">{arXiv preprint arXiv:2112.07057}</span><span class="p">,</span>
-<span class="w">  </span><span class="na">year</span><span class="p">=</span><span class="s">{2021}</span>
+<div class="highlight-bibtex notranslate"><div class="highlight"><pre><span></span><span class="nc">@article</span><span class="p">{</span><span class="nl">radaideh2023neorl</span><span class="p">,</span>
+<span class="na">title</span><span class="p">=</span><span class="s">{NEORL: NeuroEvolution Optimization with Reinforcement Learning—Applications to carbon-free energy systems}</span><span class="p">,</span>
+<span class="na">author</span><span class="p">=</span><span class="s">{Radaideh, Majdi I and Du, Katelin and Seurin, Paul and Seyler, Devin and Gu, Xubo and Wang, Haijia and Shirvan, Koroush}</span><span class="p">,</span>
+<span class="na">journal</span><span class="p">=</span><span class="s">{Nuclear Engineering and Design}</span><span class="p">,</span>
+<span class="na">volume</span><span class="p">=</span><span class="s">{412}</span><span class="p">,</span>
+<span class="na">pages</span><span class="p">=</span><span class="s">{112423}</span><span class="p">,</span>
+<span class="na">year</span><span class="p">=</span><span class="s">{2023}</span><span class="p">,</span>
+<span class="na">publisher</span><span class="p">=</span><span class="s">{Elsevier}</span>
 <span class="p">}</span>
 </pre></div>
 </div>
@@ -168,6 +180,7 @@
 <section id="acknowledgments">
 <h2>Acknowledgments<a class="headerlink" href="#acknowledgments" title="Link to this heading"></a></h2>
 <p>NEORL was established in MIT back to 2020 with feedback, validation, and usage of different colleagues: Issac Wolverton (MIT Quest for Intelligence), Joshua Joseph (MIT Quest for Intelligence), Benoit Forget (MIT Nuclear Science and Engineering), Ugi Otgonbaatar (Exelon Corporation).</p>
+<p>In January 2023, a <a class="reference external" href="https://www.aims-umich.com/">University of Michigan team</a> took over maintaining this repository after its founder, <a class="reference external" href="https://ners.engin.umich.edu/people/radaideh-majdi/">Majdi Radadideh</a>, joined their faculty. Now NEORL is part of the <a class="reference external" href="https://www.aims-umich.com/">Artificial Intelligence and Multiphysics Simulations (AIMS) Lab</a> at the <a class="reference external" href="https://ners.engin.umich.edu/">University of Michigan NERS</a>.</p>
 </section>
 </section>
 
@@ -181,7 +194,7 @@
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2021, Exelon Corp. &amp; MIT.</p>
+    <p>&#169; Copyright 2026, Exelon Corp., MIT &amp; UM.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a

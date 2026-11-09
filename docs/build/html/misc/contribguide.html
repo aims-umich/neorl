@@ -3,10 +3,11 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en" data-content_root="../">
 <head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta charset="utf-8" />
+  <meta name="readthedocs-addons-api-version" content="1"><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Contribution Guide &mdash; NEORL 1.9.0 documentation</title>
+  <title>Contribution Guide &mdash; NEORL 1.10.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme_overrides.css?v=8fd5583c" />
@@ -14,10 +15,11 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=c4cb232b"></script>
+      <script src="../_static/documentation_options.js?v=1d24b1d9"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
+    <script src="../_static/js/versions.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="prev" title="Contributors" href="contrib.html" /> 
@@ -35,6 +37,10 @@
             NEORL
               <img src="../_static/logo.png" class="logo" alt="Logo"/>
           </a>
+              <div class="switch-menus">
+                <div class="version-switch"></div>
+                <div class="language-switch"></div>
+              </div>
 <div role="search">
   <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
     <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
@@ -91,13 +97,13 @@
 <section id="bug-reporting">
 <h2>Bug Reporting<a class="headerlink" href="#bug-reporting" title="Link to this heading"></a></h2>
 <p>All bugs or general issues can be reported on the Github issues page:
-<a class="reference external" href="https://github.com/mradaideh/neorl/issues">https://github.com/mradaideh/neorl/issues</a></p>
+<a class="reference external" href="https://github.com/aims-umich/neorl/issues">https://github.com/aims-umich/neorl/issues</a></p>
 </section>
 <section id="getting-started">
 <h2>Getting Started<a class="headerlink" href="#getting-started" title="Link to this heading"></a></h2>
 <p>In order to contribute code that may be included in the main NEORL distribution, the following steps can be taken. In general, all contributions should be submitted as a pull request to the main NEORL repository. Specifically, the steps provided below can be used to incorporate code into the NEORL repository.</p>
 <ol class="arabic">
-<li><p>Create a fork of the main NEORL repository. Through Github, this can be done by selecting the “fork” button on the NEORL page found at: <a class="reference external" href="https://github.com/mradaideh/neorl">https://github.com/mradaideh/neorl</a></p>
+<li><p>Create a fork of the main NEORL repository. Through Github, this can be done by selecting the “fork” button on the NEORL page found at: <a class="reference external" href="https://github.com/aims-umich/neorl">https://github.com/aims-umich/neorl</a></p>
 <blockquote>
 <div><a class="reference internal image-reference" href="../_images/fork_button_red.png"><img alt="alternate text" class="align-center" height="72" src="../_images/fork_button_red.png" width="949" />
 </a>
@@ -111,11 +117,11 @@
 </section>
 <section id="incorporating-changes-from-the-main-repository">
 <h2>Incorporating Changes From the Main Repository<a class="headerlink" href="#incorporating-changes-from-the-main-repository" title="Link to this heading"></a></h2>
-<p>Often when making large contributions, it may be necessary to work on the fork for an extended period of time where updates have been pushed to the upstream (<cite>mradaideh/neorl</cite>) repository after you originally created the fork. In order to incorporate these new updates into your local fork:</p>
+<p>Often when making large contributions, it may be necessary to work on the fork for an extended period of time where updates have been pushed to the upstream (<cite>aims-umich/neorl</cite>) repository after you originally created the fork. In order to incorporate these new updates into your local fork:</p>
 <ol class="arabic simple">
 <li><p>Commit and push all work in your local repository with regular <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">commit</span></code> and <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">push</span></code> commands.</p></li>
 <li><p>First add the upstream repository into known remote repositories:
-<code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">remote</span> <span class="pre">add</span> <span class="pre">upstream</span> <span class="pre">https://github.com/mradaideh/neorl</span></code></p></li>
+<code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">remote</span> <span class="pre">add</span> <span class="pre">upstream</span> <span class="pre">https://github.com/aims-umich/neorl</span></code></p></li>
 <li><p>Fetch changes that have been made to upstream repository:
 <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">fetch</span> <span class="pre">upstream</span></code></p></li>
 <li><p>Merge changes made to upstream repository into your local repository:
@@ -127,10 +133,10 @@
 <section id="submitting-a-pull-request">
 <h2>Submitting a Pull Request<a class="headerlink" href="#submitting-a-pull-request" title="Link to this heading"></a></h2>
 <p>Once a major contribution to the NEORL code base has been developed and is ready to be incorporated into
-the upstream repository (<cite>mradaideh/neorl</cite>), a pull request can be submitted:</p>
+the upstream repository (<cite>aims-umich/neorl</cite>), a pull request can be submitted:</p>
 <ol class="arabic">
 <li><p>While logged into the account with the forked repository containing the changes, navigate to the Github
-page for the upstream NEORL repository: <a class="reference external" href="https://github.com/mradaideh/neorl">https://github.com/mradaideh/neorl</a></p></li>
+page for the upstream NEORL repository: <a class="reference external" href="https://github.com/aims-umich/neorl">https://github.com/aims-umich/neorl</a></p></li>
 <li><p>Select the “Pull requests” tab near the top of the page and select “new pull request”.</p>
 <blockquote>
 <div><a class="reference internal image-reference" href="../_images/annotate_prerequest.png"><img alt="alternate text" class="align-center" height="279" src="../_images/annotate_prerequest.png" width="944" />
@@ -143,7 +149,7 @@ page for the upstream NEORL repository: <a class="reference external" href="http
 </a>
 </div></blockquote>
 </li>
-<li><p>From here, the “base repository” should be set to <cite>mradaideh/neorl/master</cite> and the “head repository”
+<li><p>From here, the “base repository” should be set to <cite>aims-umich/neorl/master</cite> and the “head repository”
 should point to the repository that is under your name.</p></li>
 <li><p>Press the “Create pull request” button and fill out the submission fields and submit it for review!</p></li>
 </ol>
@@ -160,7 +166,7 @@ should point to the repository that is under your name.</p></li>
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2021, Exelon Corp. &amp; MIT.</p>
+    <p>&#169; Copyright 2026, Exelon Corp., MIT &amp; UM.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a

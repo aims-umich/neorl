@@ -3,10 +3,11 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en" data-content_root="../">
 <head>
-  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta charset="utf-8" />
+  <meta name="readthedocs-addons-api-version" content="1"><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Change Log &mdash; NEORL 1.9.0 documentation</title>
+  <title>Change Log &mdash; NEORL 1.10.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme_overrides.css?v=8fd5583c" />
@@ -14,10 +15,11 @@
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
       <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../_static/documentation_options.js?v=c4cb232b"></script>
+      <script src="../_static/documentation_options.js?v=1d24b1d9"></script>
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/js/theme.js"></script>
+    <script src="../_static/js/versions.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="Projects" href="projects.html" />
@@ -36,6 +38,10 @@
             NEORL
               <img src="../_static/logo.png" class="logo" alt="Logo"/>
           </a>
+              <div class="switch-menus">
+                <div class="version-switch"></div>
+                <div class="language-switch"></div>
+              </div>
 <div role="search">
   <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
     <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
@@ -53,6 +59,7 @@
 <ul class="current">
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Change Log</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#stable-releases-for-users">Stable Releases (for users)</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#release-1-10-0-2026-11-09">Release 1.10.0 (2026-11-09)</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#release-1-9-2026-09-16">Release 1.9 (2026-09-16)</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#release-1-8-2022-6-5">Release 1.8 (2022-6-5)</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#release-1-7-2021-11-24">Release 1.7 (2021-11-24)</a></li>
@@ -125,6 +132,17 @@
 <span id="changelog"></span><h1>Change Log<a class="headerlink" href="#change-log" title="Link to this heading"></a></h1>
 <section id="stable-releases-for-users">
 <h2>Stable Releases (for users)<a class="headerlink" href="#stable-releases-for-users" title="Link to this heading"></a></h2>
+<section id="release-1-10-0-2026-11-09">
+<h3>Release 1.10.0 (2026-11-09)<a class="headerlink" href="#release-1-10-0-2026-11-09" title="Link to this heading"></a></h3>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="nv">neorl</span><span class="o">==</span><span class="m">1</span>.10.0
+</pre></div>
+</div>
+<ul class="simple">
+<li><p>Introducing multiobjective ensemble algorithm MAEO, surrogate-assisted optimization framework OFGS, and an optional OFGS surrogate model option on every MAEO island.</p></li>
+<li><p>NSGA-II and NSGA-III: new ask/tell interface (ask, tell, warm_start, get_population) and an optional surrogate_model argument.</p></li>
+<li><p>Updated multiobjective tools to support MAEO and OFGS algorithms.</p></li>
+</ul>
+</section>
 <section id="release-1-9-2026-09-16">
 <h3>Release 1.9 (2026-09-16)<a class="headerlink" href="#release-1-9-2026-09-16" title="Link to this heading"></a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="nv">neorl</span><span class="o">==</span><span class="m">1</span>.9
@@ -458,7 +476,7 @@
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2021, Exelon Corp. &amp; MIT.</p>
+    <p>&#169; Copyright 2026, Exelon Corp., MIT &amp; UM.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a

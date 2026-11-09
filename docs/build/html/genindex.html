@@ -4,8 +4,9 @@
 <html class="writer-html5" lang="en" data-content_root="./">
 <head>
   <meta charset="utf-8" />
+  <meta name="readthedocs-addons-api-version" content="1">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Index &mdash; NEORL 1.9.0 documentation</title>
+  <title>Index &mdash; NEORL 1.10.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="_static/css/theme_overrides.css?v=8fd5583c" />
@@ -13,10 +14,11 @@
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=c4cb232b"></script>
+      <script src="_static/documentation_options.js?v=1d24b1d9"></script>
       <script src="_static/doctools.js?v=fd6eb6e6"></script>
       <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/js/theme.js"></script>
+    <script src="_static/js/versions.js"></script>
     <link rel="index" title="Index" href="#" />
     <link rel="search" title="Search" href="search.html" /> 
 </head>
@@ -33,6 +35,10 @@
             NEORL
               <img src="_static/logo.png" class="logo" alt="Logo"/>
           </a>
+              <div class="switch-menus">
+                <div class="version-switch"></div>
+                <div class="language-switch"></div>
+              </div>
 <div role="search">
   <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
     <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
@@ -93,6 +99,7 @@
  | <a href="#L"><strong>L</strong></a>
  | <a href="#M"><strong>M</strong></a>
  | <a href="#N"><strong>N</strong></a>
+ | <a href="#O"><strong>O</strong></a>
  | <a href="#P"><strong>P</strong></a>
  | <a href="#R"><strong>R</strong></a>
  | <a href="#S"><strong>S</strong></a>
@@ -115,6 +122,8 @@
       <li><a href="modules/neural/acktr.html#neorl.rl.baselines.acktr.ACKTR">ACKTR (class in neorl.rl.baselines.acktr)</a>
 </li>
       <li><a href="modules/evolutionary/aco.html#neorl.evolu.aco.ACO">ACO (class in neorl.evolu.aco)</a>
+</li>
+      <li><a href="modules/neuroevolu/ofgs.html#neorl.hybrid.ofgs.OFGS.add_real_data">add_real_data() (neorl.hybrid.ofgs.OFGS method)</a>
 </li>
       <li><a href="modules/neuroevolu/aeo.html#neorl.hybrid.aeo.AEO">AEO (class in neorl.hybrid.aeo)</a>
 </li>
@@ -207,9 +216,13 @@
 </li>
         <li><a href="modules/neuroevolu/fneat.html#neorl.hybrid.fneat.FNEAT.evolute">(neorl.hybrid.fneat.FNEAT method)</a>
 </li>
+        <li><a href="modules/neuroevolu/maeo.html#neorl.hybrid.maeo.MAEO.evolute">(neorl.hybrid.maeo.MAEO method)</a>
+</li>
         <li><a href="modules/neuroevolu/nga.html#neorl.hybrid.nga.NGA.evolute">(neorl.hybrid.nga.NGA method)</a>
 </li>
         <li><a href="modules/neuroevolu/nhho.html#neorl.hybrid.nhho.NHHO.evolute">(neorl.hybrid.nhho.NHHO method)</a>
+</li>
+        <li><a href="modules/neuroevolu/ofgs.html#neorl.hybrid.ofgs.OFGS.evolute">(neorl.hybrid.ofgs.OFGS method)</a>
 </li>
         <li><a href="modules/neuroevolu/pesa.html#neorl.hybrid.pesa.PESA.evolute">(neorl.hybrid.pesa.PESA method)</a>
 </li>
@@ -302,6 +315,8 @@
 <h2 id="M">M</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="modules/neuroevolu/maeo.html#neorl.hybrid.maeo.MAEO">MAEO (class in neorl.hybrid.maeo)</a>
+</li>
       <li><a href="modules/evolutionary/mfo.html#neorl.evolu.mfo.MFO">MFO (class in neorl.evolu.mfo)</a>
 </li>
       <li>
@@ -348,9 +363,13 @@
 </li>
         <li><a href="modules/neuroevolu/epso.html#module-neorl.hybrid.epso">neorl.hybrid.epso</a>
 </li>
+        <li><a href="modules/neuroevolu/maeo.html#module-neorl.hybrid.maeo">neorl.hybrid.maeo</a>
+</li>
         <li><a href="modules/neuroevolu/nga.html#module-neorl.hybrid.nga">neorl.hybrid.nga</a>
 </li>
         <li><a href="modules/neuroevolu/nhho.html#module-neorl.hybrid.nhho">neorl.hybrid.nhho</a>
+</li>
+        <li><a href="modules/neuroevolu/ofgs.html#module-neorl.hybrid.ofgs">neorl.hybrid.ofgs</a>
 </li>
         <li><a href="modules/neuroevolu/pesa.html#module-neorl.hybrid.pesa">neorl.hybrid.pesa</a>
 </li>
@@ -509,8 +528,6 @@
         <li><a href="modules/neuroevolu/aeo.html#module-neorl.hybrid.aeo">module</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     neorl.hybrid.edev
 
@@ -518,11 +535,20 @@
         <li><a href="modules/neuroevolu/edev.html#module-neorl.hybrid.edev">module</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     neorl.hybrid.epso
 
       <ul>
         <li><a href="modules/neuroevolu/epso.html#module-neorl.hybrid.epso">module</a>
+</li>
+      </ul></li>
+      <li>
+    neorl.hybrid.maeo
+
+      <ul>
+        <li><a href="modules/neuroevolu/maeo.html#module-neorl.hybrid.maeo">module</a>
 </li>
       </ul></li>
       <li>
@@ -537,6 +563,13 @@
 
       <ul>
         <li><a href="modules/neuroevolu/nhho.html#module-neorl.hybrid.nhho">module</a>
+</li>
+      </ul></li>
+      <li>
+    neorl.hybrid.ofgs
+
+      <ul>
+        <li><a href="modules/neuroevolu/ofgs.html#module-neorl.hybrid.ofgs">module</a>
 </li>
       </ul></li>
       <li>
@@ -630,6 +663,14 @@
   </ul></td>
 </tr></table>
 
+<h2 id="O">O</h2>
+<table style="width: 100%" class="indextable genindextable"><tr>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="modules/neuroevolu/ofgs.html#neorl.hybrid.ofgs.OFGS">OFGS (class in neorl.hybrid.ofgs)</a>
+</li>
+  </ul></td>
+</tr></table>
+
 <h2 id="P">P</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
@@ -669,6 +710,8 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="modules/neuroevolu/rneat.html#neorl.hybrid.rneat.RNEAT">RNEAT (class in neorl.hybrid.rneat)</a>
 </li>
+      <li><a href="modules/neuroevolu/maeo.html#neorl.hybrid.maeo.MAEO.run_joint_perma_test">run_joint_perma_test() (neorl.hybrid.maeo.MAEO method)</a>
+</li>
   </ul></td>
 </tr></table>
 
@@ -691,6 +734,8 @@
       </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="modules/neuroevolu/ofgs.html#neorl.hybrid.ofgs.OFGS.set_perma_test">set_perma_test() (neorl.hybrid.ofgs.OFGS method)</a>
+</li>
       <li><a href="modules/evolutionary/ssa.html#neorl.evolu.ssa.SSA">SSA (class in neorl.evolu.ssa)</a>
 </li>
   </ul></td>
@@ -739,7 +784,7 @@
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2021, Exelon Corp. &amp; MIT.</p>
+    <p>&#169; Copyright 2026, Exelon Corp., MIT &amp; UM.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a

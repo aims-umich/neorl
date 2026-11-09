@@ -4,8 +4,9 @@
 <html class="writer-html5" lang="en" data-content_root="../../../">
 <head>
   <meta charset="utf-8" />
+  <meta name="readthedocs-addons-api-version" content="1">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>neorl.evolu.es &mdash; NEORL 1.9.0 documentation</title>
+  <title>neorl.evolu.es &mdash; NEORL 1.10.0 documentation</title>
       <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
       <link rel="stylesheet" type="text/css" href="../../../_static/css/theme_overrides.css?v=8fd5583c" />
@@ -13,10 +14,11 @@
   
       <script src="../../../_static/jquery.js?v=5d32c60e"></script>
       <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="../../../_static/documentation_options.js?v=c4cb232b"></script>
+      <script src="../../../_static/documentation_options.js?v=1d24b1d9"></script>
       <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/js/theme.js"></script>
+    <script src="../../../_static/js/versions.js"></script>
     <link rel="index" title="Index" href="../../../genindex.html" />
     <link rel="search" title="Search" href="../../../search.html" /> 
 </head>
@@ -33,6 +35,10 @@
             NEORL
               <img src="../../../_static/logo.png" class="logo" alt="Logo"/>
           </a>
+              <div class="switch-menus">
+                <div class="version-switch"></div>
+                <div class="language-switch"></div>
+              </div>
 <div role="search">
   <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
     <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
@@ -114,7 +120,7 @@
 <div class="viewcode-block" id="ES">
 <a class="viewcode-back" href="../../../modules/evolutionary/es.html#neorl.evolu.es.ES">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ES</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
 <span class="sd">    Parallel Evolution Strategies</span>
 <span class="sd">    </span>
 <span class="sd">    :param mode: (str) problem type, either ``min`` for minimization problem or ``max`` for maximization</span>
@@ -223,11 +229,12 @@
         <span class="n">strategy</span> <span class="o">=</span> <span class="p">[</span><span class="n">random</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">smin</span><span class="p">,</span><span class="bp">self</span><span class="o">.</span><span class="n">smax</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nx</span><span class="p">)]</span>
         <span class="k">return</span> <span class="n">ind</span><span class="p">,</span> <span class="n">strategy</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">init_pop</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x0</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">verbose</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">init_pop</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x0</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">verbose</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">evaluate</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
         <span class="c1">#"""</span>
         <span class="c1">#Population intializer </span>
         <span class="c1">#Inputs:</span>
         <span class="c1">#    -warmup (int): number of individuals to create and evaluate initially</span>
+        <span class="c1">#    -evaluate (bool): False returns the population without fitness ({key: [ind, strategy]})</span>
         <span class="c1">#Returns </span>
         <span class="c1">#    -pop (dict): initial population in a dictionary form, looks like this</span>
             
@@ -265,6 +272,8 @@
                 <span class="n">pop</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ind</span><span class="p">)</span>
                 <span class="n">pop</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">strategy</span><span class="p">)</span>
                 
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">evaluate</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">pop</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">ncores</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>  <span class="c1">#evaluate warmup in parallel</span>
             <span class="n">core_list</span><span class="o">=</span><span class="p">[]</span>
             <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">pop</span><span class="p">:</span>
@@ -628,7 +637,7 @@
   <hr/>
 
   <div role="contentinfo">
-    <p>&#169; Copyright 2021, Exelon Corp. &amp; MIT.</p>
+    <p>&#169; Copyright 2026, Exelon Corp., MIT &amp; UM.</p>
   </div>
 
   Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a

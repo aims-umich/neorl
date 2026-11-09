@@ -1,0 +1,980 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="readthedocs-addons-api-version" content="1">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>neorl.hybrid.maeo &mdash; NEORL 1.10.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme_overrides.css?v=8fd5583c" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=1d24b1d9"></script>
+      <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <script src="../../../_static/js/versions.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            NEORL
+              <img src="../../../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+              <div class="switch-menus">
+                <div class="version-switch"></div>
+                <div class="language-switch"></div>
+              </div>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/guide.html">General Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../modules/modules.html">Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../tune/tune.html">Hyperparameter Tuning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../examples/examples.html">Examples</a></li>
+</ul>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../misc/changelog.html">Change Log</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../misc/projects.html">Projects</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../misc/contrib.html">Contributors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../misc/contribguide.html">Contribution Guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">NEORL</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">neorl.hybrid.maeo</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for neorl.hybrid.maeo</h1><div class="highlight"><pre>
+<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">joblib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neorl.multi.nsgaII</span><span class="w"> </span><span class="kn">import</span> <span class="n">NSGAII</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neorl.multi.nsgaIII</span><span class="w"> </span><span class="kn">import</span> <span class="n">NSGAIII</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neorl.utils.seeding</span><span class="w"> </span><span class="kn">import</span> <span class="n">set_neorl_seed</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neorl.evolu.discrete</span><span class="w"> </span><span class="kn">import</span> <span class="n">encode_grid_to_discrete</span><span class="p">,</span> <span class="n">decode_discrete_to_grid</span><span class="p">,</span> <span class="n">encode_grid_indv_to_discrete</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neorl.multi.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">nondominated_fronts</span><span class="p">,</span> <span class="n">ind_performance_metric</span><span class="p">,</span> <span class="n">hypervolume_nd</span><span class="p">,</span> <span class="n">multinomial_sample</span><span class="p">,</span> <span class="n">binomial_sample</span>
+<span class="c1"># pymoo islands are not part of v30:</span>
+<span class="c1"># from PyMoo_Wrappers_v2 import SPEA2Wrapper, SMSEMOAWrapper, CTAEAWrapper, AGEMOEA2Wrapper, RVEAWrapper, MOEADWrapper</span>
+    
+<div class="viewcode-block" id="MAEO">
+<a class="viewcode-back" href="../../../modules/neuroevolu/maeo.html#neorl.hybrid.maeo.MAEO">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">MAEO</span><span class="p">:</span>
+<span class="w">    </span><span class="sa">r</span><span class="sd">"""</span>
+<span class="sd">    Multiobjective Animorphic Ensemble Optimization (MAEO)</span>
+
+<span class="sd">    *MAEO Major Parameters*</span>
+
+<span class="sd">    :param mode: (str) problem type, either ``min`` for minimization problem or ``max`` for maximization</span>
+<span class="sd">    :param bounds: (dict) input parameter type and lower/upper bounds in dictionary form. Example: ``bounds={'x1': ['int', 1, 4], 'x2': ['float', 0.1, 0.8], 'x3': ['grid', ('blue', 'red')]}``</span>
+<span class="sd">    :param fit: (function) the fitness function, returns the ``n_obj`` objectives of one individual (list or 1-D array)</span>
+<span class="sd">    :param optimizers: (list of dict) one specification per island, ``{'type': 'NSGAII' or 'NSGAIII', &lt;arguments of that NEORL algorithm&gt;}``, e.g. ``{'type': 'NSGAII', 'cxmode': 'blend', 'cxpb': 0.65, 'mutpb': 0.35}``. MAEO sets ``mode``, ``bounds``, ``fit``, ``lambda_``, ``ncores``, and ``seed`` of every island. For NSGA-III, ``p`` defaults by ``n_obj`` (12, 6, 3, 2 for ``n_obj`` up to 3, 5, 8, and above)</span>
+<span class="sd">    :param gen_per_cycle: (int) number of generations per cycle, i.e. between two migrations</span>
+<span class="sd">    :param n_obj: (int) number of objectives</span>
+<span class="sd">    :param lambda\_: (int) initial population size of every island</span>
+<span class="sd">    :param surrogate_models: (list) one entry per island (same order as ``optimizers``): an ``OFGS`` object with ``init_args={'separate_initialization': False}`` (its ``fit_func`` may be None), or None for an island without surrogate. If None, no island uses a surrogate (See **Notes** below)</span>
+
+<span class="sd">    *MAEO Misc. Parameters*</span>
+
+<span class="sd">    :param ncores: (int) number of parallel processors for the fitness evaluations (one pool over all islands in every generation)</span>
+<span class="sd">    :param seed: (int) random seed for sampling (NEORL random streams are seeded once at the start of ``evolute``)</span>
+<span class="sd">    """</span>
+    <span class="c1"># Island algorithms: 'type' of an optimizer specification -&gt; NEORL class (ask/tell interface)</span>
+    <span class="n">OPTIMIZER_TYPES</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'NSGAII'</span><span class="p">:</span> <span class="n">NSGAII</span><span class="p">,</span> <span class="s1">'NSGAIII'</span><span class="p">:</span> <span class="n">NSGAIII</span><span class="p">}</span>
+    <span class="c1"># pymoo islands are not part of v30:</span>
+    <span class="c1"># 'SPEA2': SPEA2Wrapper, 'SMSEMOA': SMSEMOAWrapper, 'AGEMOEA2': AGEMOEA2Wrapper, 'CTAEA': CTAEAWrapper,</span>
+    <span class="c1"># 'RVEA': RVEAWrapper, 'MOEAD': MOEADWrapper</span>
+    <span class="c1"># Arguments set by MAEO for every island; not allowed in an optimizer specification</span>
+    <span class="n">MAEO_SET_ARGS</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'mode'</span><span class="p">,</span> <span class="s1">'bounds'</span><span class="p">,</span> <span class="s1">'fit'</span><span class="p">,</span> <span class="s1">'lambda_'</span><span class="p">,</span> <span class="s1">'ncores'</span><span class="p">,</span> <span class="s1">'seed'</span><span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">bounds</span><span class="p">,</span> <span class="n">fit</span><span class="p">,</span> <span class="n">optimizers</span><span class="p">,</span> <span class="n">gen_per_cycle</span><span class="p">,</span> <span class="n">n_obj</span><span class="p">,</span> <span class="n">ncores</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+                 <span class="n">mode</span><span class="o">=</span><span class="s2">"min"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lambda_</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span> <span class="n">surrogate_models</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">bounds</span> <span class="o">=</span> <span class="n">bounds</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">fit</span> <span class="o">=</span> <span class="n">fit</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">gen_per_cycle</span> <span class="o">=</span> <span class="n">gen_per_cycle</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ncores</span> <span class="o">=</span> <span class="n">ncores</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">mode</span> <span class="o">=</span> <span class="n">mode</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>  <span class="c1"># "min" or "max"</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">seed</span> <span class="o">=</span> <span class="n">seed</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">lambda_</span> <span class="o">=</span> <span class="n">lambda_</span>  <span class="c1"># Initial population size</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">kwargs</span> <span class="o">=</span> <span class="n">kwargs</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">n_obj</span> <span class="o">=</span> <span class="n">n_obj</span>
+
+        <span class="c1"># Optimizer specifications, one per island (island ID = position + 1)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span> <span class="o">=</span> <span class="p">[</span><span class="nb">dict</span><span class="p">(</span><span class="n">spec</span><span class="p">)</span> <span class="k">for</span> <span class="n">spec</span> <span class="ow">in</span> <span class="n">optimizers</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">idx</span><span class="p">,</span> <span class="n">spec</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">spec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'type'</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">OPTIMIZER_TYPES</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"optimizers[</span><span class="si">{</span><span class="n">idx</span><span class="si">}</span><span class="s2">]: 'type' must be one of </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">OPTIMIZER_TYPES</span><span class="p">)</span><span class="si">}</span><span class="s2"> "</span>
+                                 <span class="sa">f</span><span class="s2">"(got </span><span class="si">{</span><span class="n">spec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'type'</span><span class="p">)</span><span class="si">!r}</span><span class="s2">)"</span><span class="p">)</span>
+            <span class="n">fixed</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">MAEO_SET_ARGS</span> <span class="o">&amp;</span> <span class="nb">set</span><span class="p">(</span><span class="n">spec</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">fixed</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"optimizers[</span><span class="si">{</span><span class="n">idx</span><span class="si">}</span><span class="s2">]: </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">fixed</span><span class="p">)</span><span class="si">}</span><span class="s2"> are set by MAEO and cannot be given"</span><span class="p">)</span>
+
+        <span class="c1"># Surrogate models, keyed by 1-based island ID (None entries dropped)</span>
+        <span class="k">if</span> <span class="n">surrogate_models</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">surrogate_models</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"surrogate_models length (</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">surrogate_models</span><span class="p">)</span><span class="si">}</span><span class="s2">) must equal the number of "</span>
+                                 <span class="sa">f</span><span class="s2">"optimizers (</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span><span class="p">)</span><span class="si">}</span><span class="s2">); use None for islands without surrogate."</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">idx</span><span class="p">,</span> <span class="n">sm</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">surrogate_models</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">sm</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">hasattr</span><span class="p">(</span><span class="n">sm</span><span class="p">,</span> <span class="n">m</span><span class="p">)</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">'ask'</span><span class="p">,</span> <span class="s1">'tell'</span><span class="p">,</span> <span class="s1">'set_perma_test'</span><span class="p">,</span>
+                                                                       <span class="s1">'add_real_data'</span><span class="p">)):</span>
+                    <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"surrogate_models[</span><span class="si">{</span><span class="n">idx</span><span class="si">}</span><span class="s2">] must be an OFGS object (ask, tell, set_perma_test, "</span>
+                                    <span class="sa">f</span><span class="s2">"add_real_data) or None (got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">sm</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)."</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">surrogate_models</span> <span class="o">=</span> <span class="p">{</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:</span> <span class="n">sm</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">sm</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">surrogate_models</span> <span class="ow">or</span> <span class="p">[])</span> <span class="k">if</span> <span class="n">sm</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">perma_test</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># {'X': (n, NDIM), 'y': (n, NOUT)} after run_joint_perma_test()</span>
+
+        <span class="c1"># Variable space: grid variables are encoded as integer indices 0 .. n-1 (NEORL convention, as in ES).</span>
+        <span class="c1"># MAEO works internally in this encoded, all-numeric space (populations, real-value records, migration)</span>
+        <span class="c1"># and decodes points where they reach the user (warm_start of the islands, surrogates, results).</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">grid_flag</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s1">'grid'</span> <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">bounds</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">enc_bounds</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">bounds_map</span> <span class="o">=</span> <span class="p">(</span><span class="n">encode_grid_to_discrete</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">bounds</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">grid_flag</span>
+                                            <span class="k">else</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">bounds</span><span class="p">,</span> <span class="p">{}))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">int_mask</span> <span class="o">=</span> <span class="p">[</span><span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="s1">'int'</span> <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">enc_bounds</span><span class="o">.</span><span class="n">values</span><span class="p">()]</span>  <span class="c1"># (NDIM,) int or grid variable</span>
+
+        <span class="c1"># Real values known to MAEO (from its own evaluations), keyed by tuple(encoded x):</span>
+        <span class="c1">#   real_outputs:    all fitness outputs, (NOUT,), as returned by fit</span>
+        <span class="c1">#   real_objectives: objectives as the islands see them, (NOBJ,), for individuals labelled real</span>
+        <span class="c1"># An individual [x, f] is real when real_objectives[tuple(x)] == f (only real individuals migrate).</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">real_outputs</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">real_objectives</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="c1"># Initialize populations and tracking variables</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">populations</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># Store instances to maintain state</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">island_populations</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># Store current populations for each island</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">cumulative_history</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># Island populations evaluated in each generation</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">fitness_eval_history</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># Real fitness function evaluations</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">hv_history</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># Store hypervolume history for each island</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">theta_history</span> <span class="o">=</span> <span class="p">[]</span> <span class="c1"># Migration phase indicator</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">phi_history</span> <span class="o">=</span> <span class="p">[]</span> <span class="c1"># Migration phase indicator</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">window_size</span> <span class="o">=</span> <span class="mi">5</span>  <span class="c1"># Moving HV average window, if used</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">create_optimizer_instances</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lambda_list</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">existing_island_ids</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Create the island optimizers from their specifications (self.optimizers) with population sizes</span>
+<span class="sd">        lambda_list and persistent island IDs (existing_island_ids: 1-based IDs of the surviving islands;</span>
+<span class="sd">        None: all islands 1 .. len(self.optimizers)).</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">existing_island_ids</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">existing_island_ids</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">lambda_list</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">lambda_list</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">lambda_</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">existing_island_ids</span><span class="p">)</span>
+
+        <span class="n">instances</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">island_id</span><span class="p">,</span> <span class="n">lambda_val</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">existing_island_ids</span><span class="p">,</span> <span class="n">lambda_list</span><span class="p">):</span>
+            <span class="n">spec</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span><span class="p">[</span><span class="n">island_id</span> <span class="o">-</span> <span class="mi">1</span><span class="p">])</span>
+            <span class="bp">cls</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">OPTIMIZER_TYPES</span><span class="p">[</span><span class="n">spec</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s1">'type'</span><span class="p">)]</span>
+            <span class="k">if</span> <span class="bp">cls</span> <span class="ow">is</span> <span class="n">NSGAIII</span> <span class="ow">and</span> <span class="s1">'p'</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">spec</span><span class="p">:</span>
+                <span class="n">spec</span><span class="p">[</span><span class="s1">'p'</span><span class="p">]</span> <span class="o">=</span> <span class="mi">12</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_obj</span> <span class="o">&lt;=</span> <span class="mi">3</span> <span class="k">else</span> <span class="mi">6</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_obj</span> <span class="o">&lt;=</span> <span class="mi">5</span> <span class="k">else</span> <span class="mi">3</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_obj</span> <span class="o">&lt;=</span> <span class="mi">8</span> <span class="k">else</span> <span class="mi">2</span>
+            <span class="c1"># ncores=1: MAEO evaluates the fitness; seed=None: NEORL streams are seeded once in evolute()</span>
+            <span class="n">algo</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">mode</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">bounds</span><span class="p">,</span> <span class="n">fit</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">fit</span><span class="p">,</span> <span class="n">lambda_</span><span class="o">=</span><span class="n">lambda_val</span><span class="p">,</span>
+                       <span class="n">ncores</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">spec</span><span class="p">)</span>
+            <span class="n">algo</span><span class="o">.</span><span class="n">island_id</span> <span class="o">=</span> <span class="n">island_id</span>
+            <span class="n">instances</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">algo</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">instances</span>
+
+    <span class="c1"># Island populations are pairs of arrays (X, F): X shape (N, NDIM), F shape (N, NOBJ), original sense,</span>
+    <span class="c1"># one row per individual.</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_encode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Point in the original variable space -&gt; encoded numeric point (list of floats; grid values as indices)."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">grid_flag</span><span class="p">:</span>
+            <span class="n">x</span> <span class="o">=</span> <span class="n">encode_grid_indv_to_discrete</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">bounds</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">bounds_map</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">[</span><span class="nb">float</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">x</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_decode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Encoded numeric point -&gt; original variable space (int variables as int, grid variables as grid values)."""</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="p">[</span><span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">v</span><span class="p">))</span> <span class="k">if</span> <span class="n">is_int</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span><span class="p">,</span> <span class="n">is_int</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">int_mask</span><span class="p">)]</span>
+        <span class="k">return</span> <span class="n">decode_discrete_to_grid</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">bounds</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">bounds_map</span><span class="p">)</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">grid_flag</span> <span class="k">else</span> <span class="n">x</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_island_population</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">optimizer</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Current population of an island: (X (N, NDIM) encoded, F (N, NOBJ) original sense), float arrays."""</span>
+        <span class="n">X</span><span class="p">,</span> <span class="n">F</span> <span class="o">=</span> <span class="n">optimizer</span><span class="o">.</span><span class="n">get_population</span><span class="p">(</span><span class="n">encoded</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">F</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_real_mask</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">population</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Boolean array (N,): individuals of (X, F) that carry the real objective values of their x."""</span>
+        <span class="n">X</span><span class="p">,</span> <span class="n">F</span> <span class="o">=</span> <span class="n">population</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">real_objectives</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">tuple</span><span class="p">(</span><span class="n">x</span><span class="p">))</span> <span class="o">==</span> <span class="n">f</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">X</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span> <span class="n">F</span><span class="o">.</span><span class="n">tolist</span><span class="p">())],</span>
+                        <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_share_real_data</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">island_id</span><span class="p">,</span> <span class="n">points</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Give the real outputs of points (list of encoded x) to the island's surrogate (training pool, points in the</span>
+<span class="sd">        original variable space); returns n added.</span>
+<span class="sd">        """</span>
+        <span class="n">sm</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">surrogate_models</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">island_id</span><span class="p">)</span>
+        <span class="n">keys</span> <span class="o">=</span> <span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">points</span> <span class="k">if</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">real_outputs</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">sm</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">keys</span><span class="p">:</span>
+            <span class="k">return</span> <span class="mi">0</span>
+        <span class="k">return</span> <span class="n">sm</span><span class="o">.</span><span class="n">add_real_data</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_decode</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">],</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">real_outputs</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">])</span>
+
+<div class="viewcode-block" id="MAEO.run_joint_perma_test">
+<a class="viewcode-back" href="../../../modules/neuroevolu/maeo.html#neorl.hybrid.maeo.MAEO.run_joint_perma_test">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">run_joint_perma_test</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Generates one permanent test set for all island surrogates: ``n`` points sampled uniformly within the bounds, evaluated once in the MAEO pool, and given to every ``OFGS`` (their own ``perma_test_size`` is then ignored). Call before ``evolute``; needs at least one surrogate model.</span>
+
+<span class="sd">        :param n: (int) number of test points</span>
+
+<span class="sd">        :return: (tuple) (test points, list of lists of shape (n, NDIM); their fitness outputs, list of lists of shape (n, NOUT))</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">surrogate_models</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"run_joint_perma_test() needs at least one surrogate model (surrogate_models); "</span>
+                             <span class="s2">"without surrogates the test set would be evaluated for nothing."</span><span class="p">)</span>
+        <span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">seed</span><span class="p">)</span>
+        <span class="n">X</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># sampled in the encoded space (grid variables uniform over their indices), stored decoded</span>
+        <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">n</span><span class="p">)):</span>
+            <span class="n">x</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">var_type</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">enc_bounds</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+                <span class="n">x</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">integers</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span> <span class="k">if</span> <span class="n">var_type</span> <span class="o">==</span> <span class="s1">'int'</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)))</span>
+            <span class="n">X</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_decode</span><span class="p">(</span><span class="n">x</span><span class="p">))</span>
+        <span class="n">y</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_parallel_evaluate</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">ncores</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">sm</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">surrogate_models</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+            <span class="n">sm</span><span class="o">.</span><span class="n">set_perma_test</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">perma_test</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'X'</span><span class="p">:</span> <span class="n">X</span><span class="p">,</span> <span class="s1">'y'</span><span class="p">:</span> <span class="n">y</span><span class="p">}</span>
+        <span class="k">return</span> <span class="n">X</span><span class="p">,</span> <span class="n">y</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">extract_pareto_front</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">population</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Non-dominated individuals of the population (X, F), as (X, F) (NEORL sorting)."""</span>
+        <span class="n">X</span><span class="p">,</span> <span class="n">F</span> <span class="o">=</span> <span class="n">population</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">F</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">X</span><span class="p">,</span> <span class="n">F</span>
+        <span class="n">front</span> <span class="o">=</span> <span class="n">nondominated_fronts</span><span class="p">(</span><span class="n">F</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">mode</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">X</span><span class="p">[</span><span class="n">front</span><span class="p">],</span> <span class="n">F</span><span class="p">[</span><span class="n">front</span><span class="p">]</span>
+    
+    <span class="k">def</span><span class="w"> </span><span class="nf">calculate_hypervolume</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pareto_front</span><span class="p">,</span> <span class="n">reference_point</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Hypervolume of the front (X, F) against reference_point."""</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">pareto_front</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">reference_point</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="mf">0.0</span>
+        <span class="k">return</span> <span class="n">hypervolume_nd</span><span class="p">(</span><span class="n">pareto_front</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span> <span class="n">reference_point</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">mode</span><span class="p">)</span>
+    
+    <span class="k">def</span><span class="w"> </span><span class="nf">update_reference_point</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">all_populations</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Set reference nadir point using worst discovered objectives from cumulative history"""</span>
+        
+        <span class="c1">#Uncomment this block if you want to set the reference once from first cycle data </span>
+        <span class="c1">#if self.reference_point is not None:</span>
+        <span class="c1">#    return self.reference_point</span>
+        
+        <span class="c1"># Use all fitness values from cumulative history</span>
+        <span class="n">all_fitness</span> <span class="o">=</span> <span class="p">[]</span>
+        
+        <span class="c1"># Extract fitness values from cumulative history</span>
+        <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">cumulative_history</span><span class="p">:</span>
+            <span class="n">all_fitness</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s1">'fitness'</span><span class="p">])</span>
+        
+        <span class="c1"># If no history yet, fall back to current populations</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">all_fitness</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">pop</span> <span class="ow">in</span> <span class="n">all_populations</span><span class="p">:</span>
+                <span class="n">all_fitness</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">pop</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">())</span>
+        
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">all_fitness</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        
+        <span class="n">all_fitness</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">all_fitness</span><span class="p">)</span>
+        
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">mode</span> <span class="o">==</span> <span class="s2">"min"</span><span class="p">:</span>
+            <span class="c1"># For minimization: nadir point is worst (maximum) in each objective</span>
+            <span class="n">reference</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">all_fitness</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="c1"># For maximization: nadir point is worst (minimum) in each objective</span>
+            <span class="n">reference</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">all_fitness</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        
+        <span class="c1"># Update reference point with worst discovered objectives</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span> <span class="o">=</span> <span class="n">reference</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">migration_phase_diagnostics</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">g_normalized</span><span class="p">,</span> <span class="n">h_i</span><span class="p">,</span> <span class="n">alpha</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Calculate and store migration matrix diagnostics (theta and phi indicators)."""</span>
+        
+        <span class="n">I</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">)</span>  <span class="c1"># Number of islands</span>
+        <span class="n">N_i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="nb">len</span><span class="p">(</span><span class="n">pop</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="k">for</span> <span class="n">pop</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">])</span>  <span class="c1"># Population sizes</span>
+        <span class="n">M</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">I</span><span class="p">,</span> <span class="n">I</span><span class="p">))</span>
+        
+        <span class="c1"># Calculate g_alpha</span>
+        <span class="n">g_alpha</span> <span class="o">=</span> <span class="n">g_normalized</span> <span class="o">**</span> <span class="n">alpha</span>
+        <span class="n">sum_g_alpha</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">g_alpha</span><span class="p">)</span>
+        
+        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">I</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">I</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">N_i</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="c1"># Kronecker delta</span>
+                    <span class="n">delta_ij</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="n">j</span> <span class="k">else</span> <span class="mf">0.0</span>
+                    
+                    <span class="c1"># OPTIMIZATION: The binomial sum equals the expected value</span>
+                    <span class="c1"># E[X/n] for X ~ Binomial(n, p) is simply p</span>
+                    <span class="c1"># So: sum_{k=0}^{N_i} (k/N_i * C(N_i, k) * h_i^k * (1-h_i)^(N_i-k)) = h_i[i]</span>
+                    <span class="n">expected_migration_rate</span> <span class="o">=</span> <span class="n">h_i</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+                    
+                    <span class="c1"># Calculate M_{j,i}</span>
+                    <span class="k">if</span> <span class="n">sum_g_alpha</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                        <span class="n">M</span><span class="p">[</span><span class="n">j</span><span class="p">,</span> <span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">delta_ij</span> <span class="o">+</span> <span class="p">(</span><span class="n">g_alpha</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">/</span> <span class="n">sum_g_alpha</span> <span class="o">-</span> <span class="n">delta_ij</span><span class="p">)</span> <span class="o">*</span> <span class="n">expected_migration_rate</span>
+                    <span class="k">else</span><span class="p">:</span>
+                        <span class="n">M</span><span class="p">[</span><span class="n">j</span><span class="p">,</span> <span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">delta_ij</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="c1"># If N_i = 0</span>
+                    <span class="n">M</span><span class="p">[</span><span class="n">j</span><span class="p">,</span> <span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="n">I</span>
+        
+        <span class="c1"># Calculate theta and phi indicators</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">eigenvalues</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigvals</span><span class="p">(</span><span class="n">M</span><span class="p">)</span>
+            <span class="n">eigenvalues_sorted</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">eigenvalues</span><span class="p">))[::</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+            
+            <span class="c1"># theta = 1/lambda_2 (second largest eigenvalue)</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">eigenvalues_sorted</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">eigenvalues_sorted</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">1e-10</span><span class="p">:</span>
+                <span class="n">theta</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="n">eigenvalues_sorted</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">theta</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span>
+            
+            <span class="c1"># phi = (I - tr(M)) / (I - 1)</span>
+            <span class="n">trace_M</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">M</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">I</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="n">phi</span> <span class="o">=</span> <span class="p">(</span><span class="n">I</span> <span class="o">-</span> <span class="n">trace_M</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">I</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">phi</span> <span class="o">=</span> <span class="mf">0.0</span>
+        <span class="k">except</span><span class="p">:</span>
+            <span class="c1"># Fallback if eigenvalue computation fails</span>
+            <span class="n">theta</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span>
+            <span class="n">phi</span> <span class="o">=</span> <span class="mf">0.0</span>
+        
+        <span class="c1"># Append to history</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">theta_history</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">theta</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">phi_history</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">phi</span><span class="p">)</span>
+        
+        <span class="k">return</span> <span class="n">M</span><span class="p">,</span> <span class="n">theta</span><span class="p">,</span> <span class="n">phi</span>
+    
+    <span class="k">def</span><span class="w"> </span><span class="nf">select_individuals_to_migrate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">population</span><span class="p">,</span> <span class="n">num_to_remove</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Select the num_to_remove worst individuals of population (X, F) (performance score) to migrate.</span>
+<span class="sd">        Returns (remaining, migrants), both (X, F); remaining keeps the population order.</span>
+<span class="sd">        """</span>
+        <span class="n">X</span><span class="p">,</span> <span class="n">F</span> <span class="o">=</span> <span class="n">population</span>
+        <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">F</span><span class="p">)</span>
+        <span class="c1"># Cap num_to_remove to leave at least one individual</span>
+        <span class="n">num_to_remove</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">num_to_remove</span><span class="p">,</span> <span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">num_to_remove</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">F</span><span class="p">),</span> <span class="p">(</span><span class="n">X</span><span class="p">[:</span><span class="mi">0</span><span class="p">],</span> <span class="n">F</span><span class="p">[:</span><span class="mi">0</span><span class="p">])</span>
+        
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">performance_scores</span> <span class="o">=</span> <span class="n">ind_performance_metric</span><span class="p">(</span><span class="n">F</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">mode</span><span class="p">)</span>
+            <span class="c1"># Sort by performance (higher is better); worst performers migrate</span>
+            <span class="n">selected</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="o">-</span><span class="n">performance_scores</span><span class="p">)[</span><span class="o">-</span><span class="n">num_to_remove</span><span class="p">:]</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+            <span class="c1"># Fallback: random selection if performance metric fails</span>
+            <span class="n">indices</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+            <span class="n">random</span><span class="o">.</span><span class="n">shuffle</span><span class="p">(</span><span class="n">indices</span><span class="p">)</span>
+            <span class="n">selected</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">indices</span><span class="p">[:</span><span class="n">num_to_remove</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">int</span><span class="p">)</span>
+        
+        <span class="n">keep</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+        <span class="n">keep</span><span class="p">[</span><span class="n">selected</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">X</span><span class="p">[</span><span class="n">keep</span><span class="p">],</span> <span class="n">F</span><span class="p">[</span><span class="n">keep</span><span class="p">]),</span> <span class="p">(</span><span class="n">X</span><span class="p">[</span><span class="n">selected</span><span class="p">],</span> <span class="n">F</span><span class="p">[</span><span class="n">selected</span><span class="p">])</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">calculate_migration_parameters</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">hypervolume_improvements</span><span class="p">,</span> <span class="n">previous_hypervolumes</span><span class="p">,</span> <span class="n">cycle</span><span class="p">,</span> <span class="n">max_cycles</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Calculate migration parameters from hypervolume improvements"""</span>
+        <span class="n">hv_impr</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">hypervolume_improvements</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+        <span class="n">prev</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">previous_hypervolumes</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+
+        <span class="n">n</span> <span class="o">=</span> <span class="n">hv_impr</span><span class="o">.</span><span class="n">size</span>
+        <span class="k">if</span> <span class="n">n</span> <span class="o">&lt;=</span> <span class="mi">1</span> <span class="ow">or</span> <span class="n">prev</span><span class="o">.</span><span class="n">size</span> <span class="o">!=</span> <span class="n">n</span><span class="p">:</span>
+            <span class="n">g_normalized</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">prev_max</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">prev</span><span class="p">))</span>
+            <span class="n">prev_min</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">prev</span><span class="p">))</span>
+            <span class="n">eps</span> <span class="o">=</span> <span class="mf">1e-12</span>
+            <span class="n">ratio_min</span> <span class="o">=</span> <span class="n">prev_min</span> <span class="o">/</span> <span class="p">(</span><span class="n">prev_max</span> <span class="o">+</span> <span class="n">eps</span><span class="p">)</span> <span class="k">if</span> <span class="n">prev_max</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="mf">1.0</span>
+
+            <span class="n">inc</span> <span class="o">=</span> <span class="n">hv_impr</span> <span class="o">&gt;</span> <span class="mf">0.0</span>
+
+            <span class="n">w_pos</span> <span class="o">=</span> <span class="n">prev</span> <span class="o">/</span> <span class="p">(</span><span class="n">prev_max</span> <span class="o">+</span> <span class="n">eps</span><span class="p">)</span>
+            <span class="n">w_neg</span> <span class="o">=</span> <span class="p">(</span><span class="n">prev_max</span> <span class="o">+</span> <span class="n">prev_min</span> <span class="o">-</span> <span class="n">prev</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">prev_max</span> <span class="o">+</span> <span class="n">eps</span><span class="p">)</span>
+
+            <span class="n">w_pos</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">w_pos</span><span class="p">,</span> <span class="n">ratio_min</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+            <span class="n">w_neg</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">w_neg</span><span class="p">,</span> <span class="n">ratio_min</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+
+            <span class="n">weight</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">inc</span><span class="p">,</span> <span class="n">w_pos</span><span class="p">,</span> <span class="n">w_neg</span><span class="p">)</span>
+            <span class="n">signal</span> <span class="o">=</span> <span class="n">hv_impr</span> <span class="o">*</span> <span class="n">weight</span>
+
+            <span class="c1"># Add check for zero variance for faster calculation</span>
+            <span class="n">mu</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">signal</span><span class="p">))</span>
+            <span class="n">sigma</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">signal</span><span class="p">))</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">sigma</span><span class="p">)</span> <span class="ow">or</span> <span class="n">sigma</span> <span class="o">&lt;</span> <span class="mf">1e-10</span><span class="p">:</span>
+                <span class="n">g_normalized</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">z</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">((</span><span class="n">signal</span> <span class="o">-</span> <span class="n">mu</span><span class="p">)</span> <span class="o">/</span> <span class="n">sigma</span><span class="p">,</span> <span class="o">-</span><span class="mf">4.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">)</span>  <span class="c1"># Clip to prevent overflow</span>
+                <span class="n">p</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">vectorize</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">erf</span><span class="p">)(</span><span class="n">z</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">2.0</span><span class="p">)))</span>
+                <span class="n">A</span> <span class="o">=</span> <span class="mf">3.16712e-05</span>
+                <span class="n">B</span> <span class="o">=</span> <span class="mf">0.99997</span>
+                <span class="n">hv</span> <span class="o">=</span> <span class="n">prev</span> <span class="o">+</span> <span class="n">hv_impr</span>
+                <span class="n">g_normalized</span> <span class="o">=</span> <span class="p">(</span><span class="n">hv</span><span class="o">-</span><span class="nb">min</span><span class="p">(</span><span class="n">hv</span><span class="p">))</span><span class="o">/</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">hv</span><span class="p">)</span><span class="o">-</span><span class="nb">min</span><span class="p">(</span><span class="n">hv</span><span class="p">))</span> <span class="c1"># np.clip((p - A) / (B - A), 0.0, 1.0) # </span>
+
+        <span class="c1"># alpha and q</span>
+        <span class="n">alpha</span> <span class="o">=</span> <span class="p">(</span><span class="n">cycle</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">max_cycles</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">max_cycles</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="mf">0.0</span>
+        <span class="n">q</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">cycle</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">max_cycles</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">max_cycles</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="o">-</span><span class="mf">1.0</span>
+
+        <span class="c1"># h_i with numerical stability</span>
+        <span class="n">g_alpha</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">g_normalized</span> <span class="o">**</span> <span class="n">alpha</span><span class="p">,</span> <span class="mf">1e-10</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>  <span class="c1"># Prevent exact zeros</span>
+        <span class="n">s</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">g_alpha</span><span class="p">))</span>
+        <span class="n">h_i</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">g_alpha</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">)</span> <span class="k">if</span> <span class="n">s</span> <span class="o">&lt;</span> <span class="mf">1e-10</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">((</span><span class="mf">0.5</span> <span class="o">-</span> <span class="n">g_alpha</span> <span class="o">/</span> <span class="n">s</span><span class="p">)</span> <span class="o">*</span> <span class="n">q</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">g_normalized</span><span class="p">,</span> <span class="n">h_i</span><span class="p">,</span> <span class="n">alpha</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">disable_underpopulated_islands</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">optimizer_instances</span><span class="p">,</span> <span class="n">populations</span><span class="p">,</span> <span class="n">niche_size</span><span class="o">=</span><span class="mi">3</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Disable islands whose population size is less than the given niching size.</span>
+<span class="sd">        Migrates their remaining individuals to surviving islands.</span>
+<span class="sd">        Preserves original island IDs in surviving optimizers.</span>
+<span class="sd">        """</span>
+        <span class="n">updated_optimizers</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">updated_populations</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">rescued_individuals</span> <span class="o">=</span> <span class="p">[]</span>
+
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">opt</span><span class="p">,</span> <span class="n">pop</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">optimizer_instances</span><span class="p">,</span> <span class="n">populations</span><span class="p">)):</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">pop</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">&lt;</span> <span class="n">niche_size</span><span class="p">:</span>
+                <span class="n">rescued_individuals</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">pop</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">pop</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>  <span class="c1"># rows (x, f)</span>
+                <span class="c1"># Island is being disabled, but its ID is preserved in opt.island_id</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">updated_optimizers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">opt</span><span class="p">)</span>  <span class="c1"># opt.island_id is already stored</span>
+                <span class="n">updated_populations</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">pop</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">rescued_individuals</span> <span class="ow">and</span> <span class="n">updated_populations</span><span class="p">:</span>
+            <span class="n">num_islands</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">updated_populations</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">num_islands</span><span class="p">):</span>
+                <span class="n">rows</span> <span class="o">=</span> <span class="n">rescued_individuals</span><span class="p">[</span><span class="n">k</span><span class="p">::</span><span class="n">num_islands</span><span class="p">]</span>  <span class="c1"># round robin</span>
+                <span class="k">if</span> <span class="n">rows</span><span class="p">:</span>
+                    <span class="n">X</span><span class="p">,</span> <span class="n">F</span> <span class="o">=</span> <span class="n">updated_populations</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
+                    <span class="n">updated_populations</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">X</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="kc">None</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]),</span>
+                                              <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">F</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="kc">None</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]))</span>
+
+        <span class="k">return</span> <span class="n">updated_optimizers</span><span class="p">,</span> <span class="n">updated_populations</span>
+    
+    <span class="k">def</span><span class="w"> </span><span class="nf">distribute_migrants</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">all_migrants</span><span class="p">,</span> <span class="n">g_normalized</span><span class="p">,</span> <span class="n">alpha</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Distribute migrants (X, F) to the islands using multinomial sampling; returns one (X, F) per island"""</span>
+        <span class="n">X</span><span class="p">,</span> <span class="n">F</span> <span class="o">=</span> <span class="n">all_migrants</span>
+        <span class="n">K</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">F</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">K</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[(</span><span class="n">X</span><span class="p">,</span> <span class="n">F</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">g_normalized</span><span class="p">))]</span>
+        
+        <span class="c1"># Calculate probabilities for multinomial distribution</span>
+        <span class="n">g_alpha</span> <span class="o">=</span> <span class="n">g_normalized</span> <span class="o">**</span> <span class="n">alpha</span>
+        <span class="n">sum_g_alpha</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">g_alpha</span><span class="p">)</span>
+        
+        <span class="k">if</span> <span class="n">sum_g_alpha</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">probs</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">g_normalized</span><span class="p">))</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">g_normalized</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">probs</span> <span class="o">=</span> <span class="n">g_alpha</span> <span class="o">/</span> <span class="n">sum_g_alpha</span>
+        
+        <span class="c1"># Sample from multinomial distribution</span>
+        <span class="n">counts</span> <span class="o">=</span> <span class="n">multinomial_sample</span><span class="p">(</span><span class="n">K</span><span class="p">,</span> <span class="n">probs</span><span class="p">)</span>
+        
+        <span class="c1"># Shuffle migrants and distribute</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">K</span><span class="p">))</span>
+        <span class="n">random</span><span class="o">.</span><span class="n">shuffle</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
+        <span class="n">X</span><span class="p">,</span> <span class="n">F</span> <span class="o">=</span> <span class="n">X</span><span class="p">[</span><span class="n">order</span><span class="p">],</span> <span class="n">F</span><span class="p">[</span><span class="n">order</span><span class="p">]</span>
+        <span class="n">distributions</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">start_idx</span> <span class="o">=</span> <span class="mi">0</span>
+        
+        <span class="k">for</span> <span class="n">count</span> <span class="ow">in</span> <span class="n">counts</span><span class="p">:</span>
+            <span class="n">distributions</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">X</span><span class="p">[</span><span class="n">start_idx</span><span class="p">:</span><span class="n">start_idx</span> <span class="o">+</span> <span class="n">count</span><span class="p">],</span> <span class="n">F</span><span class="p">[</span><span class="n">start_idx</span><span class="p">:</span><span class="n">start_idx</span> <span class="o">+</span> <span class="n">count</span><span class="p">]))</span>
+            <span class="n">start_idx</span> <span class="o">+=</span> <span class="n">count</span>
+        
+        <span class="k">return</span> <span class="n">distributions</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_parallel_evaluate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">all_points</span><span class="p">,</span> <span class="n">num_cores</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Evaluate a flat list of points with single-layer parallelism.</span>
+
+<span class="sd">        :param all_points: (list of lists) Points in the original variable space.</span>
+<span class="sd">        :param num_cores: (int) Number of parallel workers (1 → serial).</span>
+
+<span class="sd">        list of lists</span>
+<span class="sd">            Fitness values in the original sense, one entry per point.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">num_cores</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">all_points</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">joblib</span><span class="o">.</span><span class="n">parallel_backend</span><span class="p">(</span><span class="s1">'loky'</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="n">num_cores</span><span class="p">):</span>
+                <span class="n">results</span> <span class="o">=</span> <span class="n">joblib</span><span class="o">.</span><span class="n">Parallel</span><span class="p">(</span><span class="n">batch_size</span><span class="o">=</span><span class="mi">1</span><span class="p">)(</span>
+                    <span class="n">joblib</span><span class="o">.</span><span class="n">delayed</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">fit</span><span class="p">)(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">all_points</span>
+                <span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">results</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">all_points</span><span class="p">]</span>
+
+        <span class="c1"># Normalise each result to a plain Python list</span>
+        <span class="n">normalised</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">results</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">):</span>
+                <span class="n">normalised</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">tolist</span><span class="p">())</span>
+            <span class="k">elif</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+                <span class="n">normalised</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">r</span><span class="p">])</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">normalised</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">normalised</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_store_cumulative_history_manual</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cycle</span><span class="p">,</span> <span class="n">gen</span><span class="p">,</span>
+                                         <span class="n">island_ids</span><span class="p">,</span> <span class="n">per_island_points</span><span class="p">,</span>
+                                         <span class="n">per_island_fitness</span><span class="p">,</span> <span class="n">per_island_labels</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Append one generation's island population to self.cumulative_history.</span>
+
+<span class="sd">        Records the full island population as seen by the island — for</span>
+<span class="sd">        surrogate islands this includes both real and surrogate-predicted</span>
+<span class="sd">        fitness values (mixed). For non-surrogate islands it is the real</span>
+<span class="sd">        fitness of every evaluated point.</span>
+
+<span class="sd">        :param cycle: (int)</span>
+<span class="sd">        :param gen: (int)</span>
+<span class="sd">        :param island_ids: (list of int)</span>
+<span class="sd">        :param per_island_points: (list of list of lists)</span>
+<span class="sd">        :param per_island_fitness: (list of list of lists)</span>
+<span class="sd">        :param per_island_labels: (list of lists of int) Per individual: 0 = surrogate prediction, 1 = real value evaluated in this generation, 2 = real value reused (OFGS labels; always 1 for islands without surrogate).</span>
+<span class="sd">        """</span>
+        <span class="k">for</span> <span class="n">island_id</span><span class="p">,</span> <span class="n">points</span><span class="p">,</span> <span class="n">fitnesses</span><span class="p">,</span> <span class="n">labels</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">island_ids</span><span class="p">,</span>
+                                                         <span class="n">per_island_points</span><span class="p">,</span>
+                                                         <span class="n">per_island_fitness</span><span class="p">,</span>
+                                                         <span class="n">per_island_labels</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">lab</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">fitnesses</span><span class="p">,</span> <span class="n">labels</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">cumulative_history</span><span class="o">.</span><span class="n">append</span><span class="p">({</span>
+                    <span class="s1">'cycle'</span><span class="p">:</span>      <span class="n">cycle</span><span class="p">,</span>
+                    <span class="s1">'island'</span><span class="p">:</span>     <span class="n">island_id</span><span class="p">,</span>
+                    <span class="s1">'generation'</span><span class="p">:</span> <span class="n">gen</span><span class="p">,</span>
+                    <span class="s1">'solution'</span><span class="p">:</span>   <span class="n">x</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">x</span><span class="p">),</span>
+                    <span class="s1">'fitness'</span><span class="p">:</span>    <span class="n">f</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">f</span><span class="p">),</span>
+                    <span class="s1">'label'</span><span class="p">:</span>      <span class="nb">int</span><span class="p">(</span><span class="n">lab</span><span class="p">),</span>
+                <span class="p">})</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_store_fitness_eval_history</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cycle</span><span class="p">,</span> <span class="n">gen</span><span class="p">,</span>
+                                    <span class="n">island_ids</span><span class="p">,</span> <span class="n">per_island_real_points</span><span class="p">,</span>
+                                    <span class="n">per_island_real_fitness</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Append real fitness function evaluations to self.fitness_eval_history.</span>
+
+<span class="sd">        For non-surrogate islands this is identical to the island population</span>
+<span class="sd">        (every point was really evaluated). For surrogate islands this records</span>
+<span class="sd">        only the subset of points actually run on the real fitness function</span>
+<span class="sd">        (opt_points + adapt_points selected by the surrogate), not the full</span>
+<span class="sd">        lambda_ population.</span>
+
+<span class="sd">        :param cycle: (int)</span>
+<span class="sd">        :param gen: (int)</span>
+<span class="sd">        :param island_ids: (list of int)</span>
+<span class="sd">        :param per_island_real_points: (list of list of lists) Real-evaluated x vectors per island. For non-surrogate islands this equals per_island_requests; for surrogate islands these are the points returned by the island's OFGS ask().</span>
+<span class="sd">        :param per_island_real_fitness: (list of list of lists) Corresponding real fitness values.</span>
+<span class="sd">        """</span>
+        <span class="k">for</span> <span class="n">island_id</span><span class="p">,</span> <span class="n">points</span><span class="p">,</span> <span class="n">fitnesses</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">island_ids</span><span class="p">,</span>
+                                                 <span class="n">per_island_real_points</span><span class="p">,</span>
+                                                 <span class="n">per_island_real_fitness</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">f</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">fitnesses</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">fitness_eval_history</span><span class="o">.</span><span class="n">append</span><span class="p">({</span>
+                    <span class="s1">'cycle'</span><span class="p">:</span>      <span class="n">cycle</span><span class="p">,</span>
+                    <span class="s1">'island'</span><span class="p">:</span>     <span class="n">island_id</span><span class="p">,</span>
+                    <span class="s1">'generation'</span><span class="p">:</span> <span class="n">gen</span><span class="p">,</span>
+                    <span class="s1">'solution'</span><span class="p">:</span>   <span class="n">x</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">x</span><span class="p">),</span>
+                    <span class="s1">'fitness'</span><span class="p">:</span>    <span class="n">f</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">f</span><span class="p">),</span>
+                <span class="p">})</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_run_generation</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">optimizers</span><span class="p">,</span> <span class="n">cycle</span><span class="p">,</span> <span class="n">gen</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        One generation of the given islands: every island asks its points; surrogate islands pass them to their</span>
+<span class="sd">        OFGS, which asks for the points to evaluate really (selected population points, adaptive points; at its</span>
+<span class="sd">        first call the initial population and, unless inserted, its test set). MAEO evaluates the real points of</span>
+<span class="sd">        all islands in one flat parallel pool (self.ncores), tells each OFGS its real results and each island</span>
+<span class="sd">        its (mixed) fitness. The first generation of a new island (gen 0) is its random initial population.</span>
+<span class="sd">        """</span>
+        <span class="n">per_island_points</span> <span class="o">=</span> <span class="p">[</span><span class="n">opt</span><span class="o">.</span><span class="n">ask</span><span class="p">()</span> <span class="k">for</span> <span class="n">opt</span> <span class="ow">in</span> <span class="n">optimizers</span><span class="p">]</span>          <span class="c1"># per island: (lambda_, NDIM)</span>
+        <span class="n">per_island_real_points</span> <span class="o">=</span> <span class="p">[]</span>                                    <span class="c1"># per island: (n_real, NDIM)</span>
+        <span class="k">for</span> <span class="n">opt</span><span class="p">,</span> <span class="n">pts</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">optimizers</span><span class="p">,</span> <span class="n">per_island_points</span><span class="p">):</span>
+            <span class="n">sm</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">surrogate_models</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span><span class="p">)</span>
+            <span class="n">per_island_real_points</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">sm</span><span class="o">.</span><span class="n">ask</span><span class="p">(</span><span class="n">pts</span><span class="p">)</span> <span class="k">if</span> <span class="n">sm</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">pts</span><span class="p">)</span>
+        <span class="n">flat_points</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">pts</span> <span class="ow">in</span> <span class="n">per_island_real_points</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">pts</span><span class="p">]</span>
+        <span class="n">flat_fitness</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_parallel_evaluate</span><span class="p">(</span><span class="n">flat_points</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">ncores</span><span class="p">)</span>  <span class="c1"># (n, NOUT)</span>
+        <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">flat_points</span><span class="p">,</span> <span class="n">flat_fitness</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">real_outputs</span><span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_encode</span><span class="p">(</span><span class="n">x</span><span class="p">))]</span> <span class="o">=</span> <span class="n">y</span>
+
+        <span class="n">per_island_real_fitness</span><span class="p">,</span> <span class="n">per_island_fitness</span><span class="p">,</span> <span class="n">per_island_labels</span><span class="p">,</span> <span class="n">offset</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[],</span> <span class="mi">0</span>
+        <span class="k">for</span> <span class="n">opt</span><span class="p">,</span> <span class="n">pts</span><span class="p">,</span> <span class="n">real_pts</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">optimizers</span><span class="p">,</span> <span class="n">per_island_points</span><span class="p">,</span> <span class="n">per_island_real_points</span><span class="p">):</span>
+            <span class="n">real_fit</span> <span class="o">=</span> <span class="n">flat_fitness</span><span class="p">[</span><span class="n">offset</span><span class="p">:</span> <span class="n">offset</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">real_pts</span><span class="p">)]</span>
+            <span class="n">offset</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">real_pts</span><span class="p">)</span>
+            <span class="n">sm</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">surrogate_models</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">sm</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">F</span><span class="p">,</span> <span class="n">labels</span> <span class="o">=</span> <span class="n">sm</span><span class="o">.</span><span class="n">tell</span><span class="p">(</span><span class="n">real_fit</span><span class="p">,</span> <span class="n">return_real</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>       <span class="c1"># (lambda_, NOBJ), (lambda_,)</span>
+                <span class="n">fitness</span><span class="p">,</span> <span class="n">labels</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span> <span class="n">labels</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">fitness</span><span class="p">,</span> <span class="n">labels</span> <span class="o">=</span> <span class="n">real_fit</span><span class="p">,</span> <span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">pts</span><span class="p">)</span>
+            <span class="n">opt</span><span class="o">.</span><span class="n">tell</span><span class="p">(</span><span class="n">fitness</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">lab</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">fitness</span><span class="p">,</span> <span class="n">labels</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">lab</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">real_objectives</span><span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_encode</span><span class="p">(</span><span class="n">x</span><span class="p">))]</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+            <span class="n">per_island_real_fitness</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">real_fit</span><span class="p">)</span>
+            <span class="n">per_island_fitness</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">fitness</span><span class="p">)</span>
+            <span class="n">per_island_labels</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">labels</span><span class="p">)</span>
+
+        <span class="n">island_ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span> <span class="k">for</span> <span class="n">opt</span> <span class="ow">in</span> <span class="n">optimizers</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_store_cumulative_history_manual</span><span class="p">(</span><span class="n">cycle</span><span class="o">=</span><span class="n">cycle</span><span class="p">,</span> <span class="n">gen</span><span class="o">=</span><span class="n">gen</span><span class="p">,</span> <span class="n">island_ids</span><span class="o">=</span><span class="n">island_ids</span><span class="p">,</span>
+                                              <span class="n">per_island_points</span><span class="o">=</span><span class="n">per_island_points</span><span class="p">,</span>
+                                              <span class="n">per_island_fitness</span><span class="o">=</span><span class="n">per_island_fitness</span><span class="p">,</span>
+                                              <span class="n">per_island_labels</span><span class="o">=</span><span class="n">per_island_labels</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_store_fitness_eval_history</span><span class="p">(</span><span class="n">cycle</span><span class="o">=</span><span class="n">cycle</span><span class="p">,</span> <span class="n">gen</span><span class="o">=</span><span class="n">gen</span><span class="p">,</span> <span class="n">island_ids</span><span class="o">=</span><span class="n">island_ids</span><span class="p">,</span>
+                                         <span class="n">per_island_real_points</span><span class="o">=</span><span class="n">per_island_real_points</span><span class="p">,</span>
+                                         <span class="n">per_island_real_fitness</span><span class="o">=</span><span class="n">per_island_real_fitness</span><span class="p">)</span>
+
+<div class="viewcode-block" id="MAEO.evolute">
+<a class="viewcode-back" href="../../../modules/neuroevolu/maeo.html#neorl.hybrid.maeo.MAEO.evolute">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">evolute</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">max_cycles</span><span class="p">,</span> <span class="n">verbose</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">migration_stats</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">conv_help</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        This function evolutes the MAEO algorithm for a number of cycles. In every generation, all islands ask for their points, MAEO evaluates them together in one parallel pool, and tells the islands their fitness. Between cycles, individuals migrate between the islands.</span>
+
+<span class="sd">        :param max_cycles: (int) total number of cycles, including the convergence help cycles</span>
+<span class="sd">        :param verbose: (bool) print statistics to screen</span>
+<span class="sd">        :param migration_stats: (bool) compute and print the migration matrix diagnostics</span>
+<span class="sd">        :param conv_help: (float) fraction of ``max_cycles`` run as the convergence help phase, where all islands are merged into the best one (e.g. 0.2 for the last 20% of cycles). If None, no convergence help phase</span>
+
+<span class="sd">        :return: (list) [final solutions, final fitness, and a dictionary of results and histories] (See **Notes** below)</span>
+<span class="sd">        """</span>
+        <span class="c1"># ── Cycle bookkeeping ─────────────────────────────────────────────</span>
+        <span class="n">conv_help_cycles</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">conv_help</span> <span class="o">*</span> <span class="n">max_cycles</span><span class="p">)</span> <span class="k">if</span> <span class="n">conv_help</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">0</span>
+        <span class="n">working_cycles</span> <span class="o">=</span> <span class="n">max_cycles</span> <span class="o">-</span> <span class="n">conv_help_cycles</span>
+
+        <span class="c1"># ── Seeding: NEORL algorithms and MAEO draw from the global random / np.random streams ──</span>
+        <span class="n">set_neorl_seed</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">seed</span><span class="p">)</span>
+
+        <span class="c1"># ── Island setup ──────────────────────────────────────────────────</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span>  <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">create_optimizer_instances</span><span class="p">()</span>
+        <span class="n">num_total_islands</span>         <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">island_size_history</span>  <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">cumulative_history</span>   <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">fitness_eval_history</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">real_outputs</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">real_objectives</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{}</span>
+        <span class="n">previous_hypervolumes</span>     <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">]</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">)</span>
+
+        <span class="c1"># ── Initial populations (generation 0 of cycle 1) ─────────────────</span>
+        <span class="n">t_init</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_run_generation</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">,</span> <span class="n">cycle</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">gen</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Initial populations evaluated in </span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t_init</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">s — "</span>
+                  <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">sum</span><span class="p">(</span><span class="n">opt</span><span class="o">.</span><span class="n">lambda_</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">opt</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">)</span><span class="si">}</span><span class="s2"> fitness calls across "</span>
+                  <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">)</span><span class="si">}</span><span class="s2"> islands."</span><span class="p">)</span>
+
+        <span class="c1"># ══════════════════════════════════════════════════════════════════</span>
+        <span class="c1"># Main working cycles</span>
+        <span class="c1"># ══════════════════════════════════════════════════════════════════</span>
+        <span class="k">for</span> <span class="n">cycle</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">working_cycles</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+
+            <span class="n">t_cycle</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+
+            <span class="c1"># Record island sizes at the start of this cycle</span>
+            <span class="n">cycle_lambda_list</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">num_total_islands</span>
+            <span class="k">for</span> <span class="n">opt</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">:</span>
+                <span class="n">cycle_lambda_list</span><span class="p">[</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">opt</span><span class="o">.</span><span class="n">lambda_</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">island_size_history</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cycle_lambda_list</span><span class="p">)</span>
+
+            <span class="k">for</span> <span class="n">gen</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">gen_per_cycle</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_run_generation</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">,</span> <span class="n">cycle</span><span class="p">,</span> <span class="n">gen</span><span class="p">)</span>
+
+            <span class="bp">self</span><span class="o">.</span><span class="n">populations</span>        <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_island_population</span><span class="p">(</span><span class="n">opt</span><span class="p">)</span> <span class="k">for</span> <span class="n">opt</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">island_populations</span> <span class="o">=</span> <span class="p">[(</span><span class="n">X</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">F</span><span class="o">.</span><span class="n">copy</span><span class="p">())</span> <span class="k">for</span> <span class="n">X</span><span class="p">,</span> <span class="n">F</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">]</span>
+
+            <span class="c1"># ── Reference point and hypervolumes ──────────────────────────</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">update_reference_point</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">)</span>
+
+            <span class="n">current_hypervolumes</span>    <span class="o">=</span> <span class="p">[]</span>
+            <span class="n">hypervolume_improvements</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">pop</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">):</span>
+                <span class="n">pareto_front</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">extract_pareto_front</span><span class="p">(</span><span class="n">pop</span><span class="p">)</span>
+                <span class="n">hv</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">calculate_hypervolume</span><span class="p">(</span><span class="n">pareto_front</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">pareto_front</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                    <span class="k">else</span> <span class="mf">0.0</span>
+                <span class="p">)</span>
+                <span class="n">current_hypervolumes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">hv</span><span class="p">)</span>
+                <span class="n">hypervolume_improvements</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">hv</span> <span class="o">-</span> <span class="n">previous_hypervolumes</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+
+            <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - Elapsed: </span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t_cycle</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">s"</span><span class="p">)</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - Reference Point: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - Hypervolumes: "</span>
+                      <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="p">[</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">hv</span><span class="si">:</span><span class="s1">.6f</span><span class="si">}</span><span class="s1">'</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">hv</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">current_hypervolumes</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+            <span class="c1"># ── Migration (skip on the last working cycle) ─────────────────</span>
+            <span class="k">if</span> <span class="n">cycle</span> <span class="o">&lt;</span> <span class="n">working_cycles</span><span class="p">:</span>
+                <span class="n">g_normalized</span><span class="p">,</span> <span class="n">h_i</span><span class="p">,</span> <span class="n">alpha</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">calculate_migration_parameters</span><span class="p">(</span>
+                    <span class="n">hypervolume_improvements</span><span class="p">,</span> <span class="n">previous_hypervolumes</span><span class="p">,</span>
+                    <span class="n">cycle</span><span class="p">,</span> <span class="n">working_cycles</span>
+                <span class="p">)</span>
+
+                <span class="k">if</span> <span class="n">migration_stats</span><span class="p">:</span>
+                    <span class="n">M</span><span class="p">,</span> <span class="n">theta</span><span class="p">,</span> <span class="n">phi</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">migration_phase_diagnostics</span><span class="p">(</span>
+                        <span class="n">g_normalized</span><span class="p">,</span> <span class="n">h_i</span><span class="p">,</span> <span class="n">alpha</span>
+                    <span class="p">)</span>
+                    <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+                        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - g_normalized: </span><span class="si">{</span><span class="n">g_normalized</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - h_i: </span><span class="si">{</span><span class="n">h_i</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - theta: </span><span class="si">{</span><span class="n">theta</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">, phi: </span><span class="si">{</span><span class="n">phi</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+                <span class="c1"># Collect migrants among the real individuals only (real data is shared) — track per-island</span>
+                <span class="c1"># export counts for verbose</span>
+                <span class="n">all_migrants</span>    <span class="o">=</span> <span class="p">[]</span>
+                <span class="n">new_populations</span> <span class="o">=</span> <span class="p">[]</span>
+                <span class="n">exported_counts</span> <span class="o">=</span> <span class="p">{</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span><span class="p">:</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">opt</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">}</span>
+                <span class="k">for</span> <span class="n">opt</span><span class="p">,</span> <span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">F</span><span class="p">),</span> <span class="n">h_val</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">,</span> <span class="n">h_i</span><span class="p">):</span>
+                    <span class="n">real</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_real_mask</span><span class="p">((</span><span class="n">X</span><span class="p">,</span> <span class="n">F</span><span class="p">))</span>
+                    <span class="n">num_to_remove</span> <span class="o">=</span> <span class="n">binomial_sample</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">real</span><span class="o">.</span><span class="n">sum</span><span class="p">()),</span> <span class="n">h_val</span><span class="p">)</span>
+                    <span class="p">(</span><span class="n">Xr</span><span class="p">,</span> <span class="n">Fr</span><span class="p">),</span> <span class="n">migrants</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">select_individuals_to_migrate</span><span class="p">(</span>
+                        <span class="p">(</span><span class="n">X</span><span class="p">[</span><span class="n">real</span><span class="p">],</span> <span class="n">F</span><span class="p">[</span><span class="n">real</span><span class="p">]),</span> <span class="n">num_to_remove</span>
+                    <span class="p">)</span>
+                    <span class="n">remaining</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">Xr</span><span class="p">,</span> <span class="n">X</span><span class="p">[</span><span class="o">~</span><span class="n">real</span><span class="p">]]),</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">Fr</span><span class="p">,</span> <span class="n">F</span><span class="p">[</span><span class="o">~</span><span class="n">real</span><span class="p">]]))</span>  <span class="c1"># real first, then virtual</span>
+                    <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">remaining</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">migrants</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">F</span><span class="p">)</span>
+                    <span class="n">exported_counts</span><span class="p">[</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">migrants</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+                    <span class="n">new_populations</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">remaining</span><span class="p">)</span>
+                    <span class="n">all_migrants</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">migrants</span><span class="p">)</span>
+
+                <span class="c1"># Distribute migrants — track per-island receive counts for verbose</span>
+                <span class="n">received_counts</span> <span class="o">=</span> <span class="p">{</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span><span class="p">:</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">opt</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">}</span>
+                <span class="n">all_migrants</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">m</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">all_migrants</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">all_migrants</span><span class="p">]))</span>
+                <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">all_migrants</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="n">distributions</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">distribute_migrants</span><span class="p">(</span>
+                        <span class="n">all_migrants</span><span class="p">,</span> <span class="n">g_normalized</span><span class="p">,</span> <span class="n">alpha</span>
+                    <span class="p">)</span>
+                    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">opt</span><span class="p">,</span> <span class="p">(</span><span class="n">Xm</span><span class="p">,</span> <span class="n">Fm</span><span class="p">))</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span>
+                        <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">,</span> <span class="n">distributions</span><span class="p">)</span>
+                    <span class="p">):</span>
+                        <span class="n">received_counts</span><span class="p">[</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">Fm</span><span class="p">)</span>
+                        <span class="n">X</span><span class="p">,</span> <span class="n">F</span> <span class="o">=</span> <span class="n">new_populations</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+                        <span class="n">new_populations</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">X</span><span class="p">,</span> <span class="n">Xm</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">F</span><span class="p">,</span> <span class="n">Fm</span><span class="p">]))</span>
+
+                <span class="bp">self</span><span class="o">.</span><span class="n">populations</span> <span class="o">=</span> <span class="n">new_populations</span>
+
+                <span class="c1"># Disable underpopulated islands</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">disable_underpopulated_islands</span><span class="p">(</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">,</span> <span class="n">niche_size</span><span class="o">=</span><span class="mi">2</span>
+                    <span class="p">)</span>
+                <span class="p">)</span>
+
+                <span class="bp">self</span><span class="o">.</span><span class="n">island_populations</span> <span class="o">=</span> <span class="p">[(</span><span class="n">X</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">F</span><span class="o">.</span><span class="n">copy</span><span class="p">())</span> <span class="k">for</span> <span class="n">X</span><span class="p">,</span> <span class="n">F</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">]</span>
+
+                <span class="c1"># Real individuals that arrived (migrants, or rescued from disabled islands) go to the island's</span>
+                <span class="c1"># surrogate as training data (points already known to it are skipped)</span>
+                <span class="n">shared_counts</span> <span class="o">=</span> <span class="p">{</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_share_real_data</span><span class="p">(</span>
+                                     <span class="n">opt</span><span class="o">.</span><span class="n">island_id</span><span class="p">,</span> <span class="n">pop</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="bp">self</span><span class="o">.</span><span class="n">_real_mask</span><span class="p">(</span><span class="n">pop</span><span class="p">)]</span><span class="o">.</span><span class="n">tolist</span><span class="p">())</span>
+                                 <span class="k">for</span> <span class="n">opt</span><span class="p">,</span> <span class="n">pop</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">)}</span>
+
+                <span class="c1"># Recreate optimizer instances with new lambda values and</span>
+                <span class="c1"># warm-start them with the post-migration populations (no evaluation).</span>
+                <span class="n">new_lambda_list</span>     <span class="o">=</span> <span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">pop</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="k">for</span> <span class="n">pop</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">]</span>
+                <span class="n">existing_island_ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span> <span class="k">for</span> <span class="n">opt</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">]</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">create_optimizer_instances</span><span class="p">(</span>
+                    <span class="n">new_lambda_list</span><span class="p">,</span> <span class="n">existing_island_ids</span>
+                <span class="p">)</span>
+                <span class="k">for</span> <span class="n">opt</span><span class="p">,</span> <span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">F</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">):</span>
+                    <span class="n">opt</span><span class="o">.</span><span class="n">warm_start</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_decode</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">X</span><span class="o">.</span><span class="n">tolist</span><span class="p">()],</span> <span class="n">F</span><span class="o">.</span><span class="n">tolist</span><span class="p">())</span>
+
+                <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+                    <span class="n">total_ff_calls</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">num_total_islands</span>
+                    <span class="n">exported_list</span>  <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">num_total_islands</span>
+                    <span class="n">received_list</span>  <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">num_total_islands</span>
+                    <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fitness_eval_history</span><span class="p">:</span>
+                        <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s1">'cycle'</span><span class="p">]</span> <span class="o">==</span> <span class="n">cycle</span> <span class="ow">and</span> <span class="n">r</span><span class="p">[</span><span class="s1">'generation'</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                            <span class="n">total_ff_calls</span><span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="s1">'island'</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+                    <span class="k">for</span> <span class="n">island_id</span> <span class="ow">in</span> <span class="n">exported_counts</span><span class="p">:</span>
+                        <span class="n">exported_list</span><span class="p">[</span><span class="n">island_id</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">exported_counts</span><span class="p">[</span><span class="n">island_id</span><span class="p">]</span>
+                        <span class="n">received_list</span><span class="p">[</span><span class="n">island_id</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">received_counts</span><span class="p">[</span><span class="n">island_id</span><span class="p">]</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - Island sizes (full): </span><span class="si">{</span><span class="n">cycle_lambda_list</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - Total fitness function calls this cycle: </span><span class="si">{</span><span class="n">total_ff_calls</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - Individuals exported via migration: </span><span class="si">{</span><span class="n">exported_list</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - Individuals received via migration: </span><span class="si">{</span><span class="n">received_list</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">surrogate_models</span><span class="p">:</span>
+                        <span class="n">shared_list</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">num_total_islands</span>
+                        <span class="k">for</span> <span class="n">island_id</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">shared_counts</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                            <span class="n">shared_list</span><span class="p">[</span><span class="n">island_id</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">n</span>
+                        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> - Real data points added to surrogates: </span><span class="si">{</span><span class="n">shared_list</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="s2">""</span><span class="p">)</span>
+                    <span class="k">for</span> <span class="n">opt</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">:</span>
+                        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  Island ID: </span><span class="si">{</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span><span class="si">}</span><span class="s2"> --- "</span>
+                              <span class="sa">f</span><span class="s2">"Type: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span><span class="p">[</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">][</span><span class="s1">'type'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"********************* End of cycle </span><span class="si">{</span><span class="n">cycle</span><span class="si">}</span><span class="s2"> *********************</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+
+            <span class="n">previous_hypervolumes</span> <span class="o">=</span> <span class="n">current_hypervolumes</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+
+        <span class="c1"># ══════════════════════════════════════════════════════════════════</span>
+        <span class="c1"># Convergence-help phase</span>
+        <span class="c1"># ══════════════════════════════════════════════════════════════════</span>
+        <span class="k">if</span> <span class="n">conv_help_cycles</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="si">{</span><span class="s1">'='</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">60</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Starting Convergence Help Phase: </span><span class="si">{</span><span class="n">conv_help_cycles</span><span class="si">}</span><span class="s2"> cycles"</span><span class="p">)</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'='</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">60</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+
+            <span class="c1"># Find the island with the highest hypervolume</span>
+            <span class="n">island_hypervolumes</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">]</span> <span class="o">*</span> <span class="n">num_total_islands</span>
+            <span class="k">for</span> <span class="n">opt</span><span class="p">,</span> <span class="n">pop</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">):</span>
+                <span class="n">pareto_front</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">extract_pareto_front</span><span class="p">(</span><span class="n">pop</span><span class="p">)</span>
+                <span class="n">hv</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">calculate_hypervolume</span><span class="p">(</span><span class="n">pareto_front</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">pareto_front</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                    <span class="k">else</span> <span class="mf">0.0</span>
+                <span class="p">)</span>
+                <span class="n">island_hypervolumes</span><span class="p">[</span><span class="n">opt</span><span class="o">.</span><span class="n">island_id</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">hv</span>
+
+            <span class="n">best_island_id</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">island_hypervolumes</span><span class="p">))</span> <span class="o">+</span> <span class="mi">1</span>
+
+            <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Best island: ID </span><span class="si">{</span><span class="n">best_island_id</span><span class="si">}</span><span class="s2">, "</span>
+                      <span class="sa">f</span><span class="s2">"Type: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span><span class="p">[</span><span class="n">best_island_id</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">][</span><span class="s1">'type'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Island hypervolumes: "</span>
+                      <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="p">[</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">hv</span><span class="si">:</span><span class="s1">.6f</span><span class="si">}</span><span class="s1">'</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">hv</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">island_hypervolumes</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+            <span class="c1"># Merge all populations into one; the best island's algorithm continues with it</span>
+            <span class="n">merged_population</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">pop</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">pop</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">]),</span>
+                                 <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">pop</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">pop</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">]))</span>
+            <span class="n">merged_lambda</span>     <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">merged_population</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+
+            <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Merged population size: </span><span class="si">{</span><span class="n">merged_lambda</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+            <span class="n">conv_optimizer</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">create_optimizer_instances</span><span class="p">(</span>
+                <span class="n">lambda_list</span><span class="o">=</span><span class="p">[</span><span class="n">merged_lambda</span><span class="p">],</span> <span class="n">existing_island_ids</span><span class="o">=</span><span class="p">[</span><span class="n">best_island_id</span><span class="p">]</span>
+            <span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="n">conv_optimizer</span><span class="o">.</span><span class="n">warm_start</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">_decode</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">merged_population</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()],</span>
+                                      <span class="n">merged_population</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">())</span>
+            <span class="c1"># The best island's surrogate gets all real evaluations of the other islands (training pool)</span>
+            <span class="n">n_shared</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_share_real_data</span><span class="p">(</span><span class="n">best_island_id</span><span class="p">,</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_encode</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'solution'</span><span class="p">])</span>
+                                                              <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">fitness_eval_history</span>
+                                                              <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s1">'island'</span><span class="p">]</span> <span class="o">!=</span> <span class="n">best_island_id</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">verbose</span> <span class="ow">and</span> <span class="n">best_island_id</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">surrogate_models</span><span class="p">:</span>
+                <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Real data points of the other islands added to the surrogate of island "</span>
+                      <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">best_island_id</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">n_shared</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">optimizer_instances</span> <span class="o">=</span> <span class="p">[</span><span class="n">conv_optimizer</span><span class="p">]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">populations</span>         <span class="o">=</span> <span class="p">[</span><span class="n">merged_population</span><span class="p">]</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">island_populations</span>  <span class="o">=</span> <span class="p">[(</span><span class="n">merged_population</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">merged_population</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">())]</span>
+
+            <span class="k">for</span> <span class="n">conv_cycle</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">working_cycles</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">max_cycles</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+
+                <span class="c1"># Track island sizes</span>
+                <span class="n">cycle_lambda_list</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">num_total_islands</span>
+                <span class="n">cycle_lambda_list</span><span class="p">[</span><span class="n">best_island_id</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">island_populations</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">island_size_history</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cycle_lambda_list</span><span class="p">)</span>
+
+                <span class="n">t_conv</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+
+                <span class="k">for</span> <span class="n">gen</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">gen_per_cycle</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_run_generation</span><span class="p">([</span><span class="n">conv_optimizer</span><span class="p">],</span> <span class="n">conv_cycle</span><span class="p">,</span> <span class="n">gen</span><span class="p">)</span>
+
+                <span class="bp">self</span><span class="o">.</span><span class="n">populations</span>        <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_island_population</span><span class="p">(</span><span class="n">conv_optimizer</span><span class="p">)]</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">island_populations</span> <span class="o">=</span> <span class="p">[(</span><span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">())]</span>
+
+                <span class="n">pareto_front</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">extract_pareto_front</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+                <span class="n">hv</span> <span class="o">=</span> <span class="p">(</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">calculate_hypervolume</span><span class="p">(</span><span class="n">pareto_front</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">pareto_front</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+                    <span class="k">else</span> <span class="mf">0.0</span>
+                <span class="p">)</span>
+
+                <span class="k">if</span> <span class="n">verbose</span><span class="p">:</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Convergence Cycle </span><span class="si">{</span><span class="n">conv_cycle</span><span class="si">}</span><span class="s2"> - "</span>
+                          <span class="sa">f</span><span class="s2">"Elapsed: </span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t_conv</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">s"</span><span class="p">)</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Convergence Cycle </span><span class="si">{</span><span class="n">conv_cycle</span><span class="si">}</span><span class="s2"> - Hypervolume: </span><span class="si">{</span><span class="n">hv</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Population size: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Island sizes (full): </span><span class="si">{</span><span class="n">cycle_lambda_list</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"**************** End of convergence cycle </span><span class="si">{</span><span class="n">conv_cycle</span><span class="si">}</span><span class="s2"> ****************</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+
+        <span class="c1"># ══════════════════════════════════════════════════════════════════</span>
+        <span class="c1"># Final results</span>
+        <span class="c1"># ══════════════════════════════════════════════════════════════════</span>
+        <span class="n">final_solutions</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_decode</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">pop</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">pop</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">])</span><span class="o">.</span><span class="n">tolist</span><span class="p">()]</span>  <span class="c1"># (N, NDIM)</span>
+        <span class="n">final_fitness</span>   <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">pop</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">pop</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">populations</span><span class="p">])</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>  <span class="c1"># (N, NOBJ)</span>
+
+        <span class="n">metadata</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="s1">'reference_point'</span><span class="p">:</span> <span class="p">(</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">reference_point</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="p">),</span>
+            <span class="s1">'local_pop'</span><span class="p">:</span>                  <span class="bp">self</span><span class="o">.</span><span class="n">cumulative_history</span><span class="p">,</span>
+            <span class="s1">'fitness_eval_history'</span><span class="p">:</span>       <span class="bp">self</span><span class="o">.</span><span class="n">fitness_eval_history</span><span class="p">,</span>
+            <span class="s1">'mode'</span><span class="p">:</span>                       <span class="bp">self</span><span class="o">.</span><span class="n">mode</span><span class="p">,</span>
+            <span class="s1">'total_cycles'</span><span class="p">:</span>               <span class="n">max_cycles</span><span class="p">,</span>
+            <span class="s1">'working_cycles'</span><span class="p">:</span>             <span class="n">working_cycles</span><span class="p">,</span>
+            <span class="s1">'conv_help_cycles'</span><span class="p">:</span>           <span class="n">conv_help_cycles</span><span class="p">,</span>
+            <span class="s1">'total_solutions_evaluated'</span><span class="p">:</span>  <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">cumulative_history</span><span class="p">),</span>
+            <span class="s1">'total_real_evaluations'</span><span class="p">:</span>     <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">fitness_eval_history</span><span class="p">)</span>
+                                          <span class="o">+</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">perma_test</span><span class="p">[</span><span class="s1">'X'</span><span class="p">])</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">perma_test</span> <span class="k">else</span> <span class="mi">0</span><span class="p">),</span>
+            <span class="s1">'perma_test'</span><span class="p">:</span>                 <span class="bp">self</span><span class="o">.</span><span class="n">perma_test</span><span class="p">,</span>
+            <span class="s1">'final_population_size'</span><span class="p">:</span>      <span class="nb">len</span><span class="p">(</span><span class="n">final_solutions</span><span class="p">),</span>
+            <span class="s1">'num_islands'</span><span class="p">:</span>                <span class="n">num_total_islands</span><span class="p">,</span>
+            <span class="s1">'island_size_history'</span><span class="p">:</span>        <span class="bp">self</span><span class="o">.</span><span class="n">island_size_history</span><span class="p">,</span>
+            <span class="s1">'bounds'</span><span class="p">:</span>                     <span class="bp">self</span><span class="o">.</span><span class="n">bounds</span><span class="p">,</span>
+            <span class="s1">'optimizers'</span><span class="p">:</span>                 <span class="bp">self</span><span class="o">.</span><span class="n">optimizers</span><span class="p">,</span>
+        <span class="p">}</span>
+
+        <span class="k">return</span> <span class="p">[</span><span class="n">final_solutions</span><span class="p">,</span> <span class="n">final_fitness</span><span class="p">,</span> <span class="n">metadata</span><span class="p">]</span></div>
+</div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Exelon Corp., MIT &amp; UM.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

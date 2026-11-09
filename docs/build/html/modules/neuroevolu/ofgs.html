@@ -1,0 +1,322 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="readthedocs-addons-api-version" content="1"><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Optimization Framework with Guiding Surrogates (OFGS) &mdash; NEORL 1.10.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../_static/css/theme_overrides.css?v=8fd5583c" />
+
+  
+      <script src="../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../_static/documentation_options.js?v=1d24b1d9"></script>
+      <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <script src="../../_static/js/versions.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Ensemble of Differential Evolution Variants (EDEV)" href="edev.html" />
+    <link rel="prev" title="Multiobjective Animorphic Ensemble Optimization (MAEO)" href="maeo.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../index.html" class="icon icon-home">
+            NEORL
+              <img src="../../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+              <div class="switch-menus">
+                <div class="version-switch"></div>
+                <div class="language-switch"></div>
+              </div>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../guide/guide.html">General Guide</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../modules.html">Algorithms</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../neural/neural.html">Neural Algorithms (Reinforcement Learning)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../evolutionary/evolutionary.html">Evolutionary and Swarm Algorithms</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="neuroevolu.html">Hybrid and Neuroevolution Algorithms</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="fneat.html">Feedforward Neuroevolution of Augmenting Topologies (FNEAT)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="rneat.html">Recurrent Neuroevolution of Augmenting Topologies (RNEAT)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="pesa.html">Prioritized replay Evolutionary and Swarm Algorithm (PESA)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="pesa2.html">Modern PESA (PESA2)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ppoes.html">RL-informed Evolution Strategies (PPO-ES)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="ackde.html">RL-informed Differential Evolution (ACKTR-DE)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nga.html">Neural Genetic Algorithms (NGA)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nhho.html">Neural Harris Hawks Optimization (NHHO)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="aeo.html">Animorphic Ensemble Optimization (AEO)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="maeo.html">Multiobjective Animorphic Ensemble Optimization (MAEO)</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Optimization Framework with Guiding Surrogates (OFGS)</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#what-can-you-use">What can you use?</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#parameters">Parameters</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#example">Example</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#notes">Notes</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="edev.html">Ensemble of Differential Evolution Variants (EDEV)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="epso.html">Ensemble Particle Swarm Optimization (EPSO)</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../tune/tune.html">Hyperparameter Tuning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../examples/examples.html">Examples</a></li>
+</ul>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../misc/changelog.html">Change Log</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../misc/projects.html">Projects</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../misc/contrib.html">Contributors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../misc/contribguide.html">Contribution Guide</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">NEORL</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../modules.html">Algorithms</a></li>
+          <li class="breadcrumb-item"><a href="neuroevolu.html">Hybrid and Neuroevolution Algorithms</a></li>
+      <li class="breadcrumb-item active">Optimization Framework with Guiding Surrogates (OFGS)</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../../_sources/modules/neuroevolu/ofgs.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="optimization-framework-with-guiding-surrogates-ofgs">
+<span id="module-neorl.hybrid.ofgs"></span><span id="ofgs"></span><h1>Optimization Framework with Guiding Surrogates (OFGS)<a class="headerlink" href="#optimization-framework-with-guiding-surrogates-ofgs" title="Link to this heading"></a></h1>
+<p>A module for online surrogate-assisted evolutionary optimization of expensive problems. OFGS sits in the evaluation step of a population-based optimizer: in every generation, only a share of the population is evaluated with the real fitness function, and the rest is predicted by a surrogate model (neural network, radial basis functions, or Gaussian process) that is trained online on the real evaluations. The share of real evaluations follows the accuracy of the surrogate. OFGS can be used with the NEORL NSGA-II and NSGA-III algorithms, or with <a class="reference internal" href="maeo.html#maeo"><span class="std std-ref">MAEO</span></a> on every island.</p>
+<p>Original paper: Erdem, O. F. &amp; Radaideh, M. I. (2027). An Online Surrogate-Assisted Framework for Evolutionary Optimization of Expensive Multi-Objective Problems. (In Journal Review).</p>
+<section id="what-can-you-use">
+<h2>What can you use?<a class="headerlink" href="#what-can-you-use" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Multi processing: ✔️</p></li>
+<li><p>Discrete spaces: ✔️</p></li>
+<li><p>Continuous spaces: ✔️</p></li>
+<li><p>Mixed Discrete/Continuous spaces: ✔️</p></li>
+</ul>
+</section>
+<section id="parameters">
+<h2>Parameters<a class="headerlink" href="#parameters" title="Link to this heading"></a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="neorl.hybrid.ofgs.OFGS">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">neorl.hybrid.ofgs.</span></span><span class="sig-name descname"><span class="pre">OFGS</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fit_func</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mode</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'min'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bounds</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Ngen</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">init_args</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_args</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">metric_args</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">adap_samp_args</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fit_eval_args</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">const_args</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ncores</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verbose</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neorl/hybrid/ofgs.html#OFGS"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neorl.hybrid.ofgs.OFGS" title="Link to this definition"></a></dt>
+<dd><p>Optimization Framework with Guiding Surrogates (OFGS)</p>
+<p><em>OFGS Major Parameters</em></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>fit_func</strong> – (function) the fitness function, returns all outputs of one individual (objectives and constrained outputs). May be None when OFGS is used through <code class="docutils literal notranslate"><span class="pre">ask</span></code>/<code class="docutils literal notranslate"><span class="pre">tell</span></code> (e.g. in MAEO)</p></li>
+<li><p><strong>mode</strong> – (str) problem type, either <code class="docutils literal notranslate"><span class="pre">min</span></code> for minimization problem or <code class="docutils literal notranslate"><span class="pre">max</span></code> for maximization</p></li>
+<li><p><strong>bounds</strong> – (dict) input parameter type and lower/upper bounds in dictionary form. Example: <code class="docutils literal notranslate"><span class="pre">bounds={'x1':</span> <span class="pre">['int',</span> <span class="pre">1,</span> <span class="pre">4],</span> <span class="pre">'x2':</span> <span class="pre">['float',</span> <span class="pre">0.1,</span> <span class="pre">0.8],</span> <span class="pre">'x3':</span> <span class="pre">['grid',</span> <span class="pre">('blue',</span> <span class="pre">'red')]}</span></code></p></li>
+<li><p><strong>Ngen</strong> – (int) number of optimizer generations to be run (initial population not counted), used only for the automatic model selection</p></li>
+<li><p><strong>model_args</strong> – (dict) surrogate model settings. Common keys: <code class="docutils literal notranslate"><span class="pre">model_type</span></code> (None for automatic, <code class="docutils literal notranslate"><span class="pre">Neural-Network</span></code>, <code class="docutils literal notranslate"><span class="pre">Radial-Basis-Functions</span></code>, or <code class="docutils literal notranslate"><span class="pre">Gaussian-Process</span></code>), <code class="docutils literal notranslate"><span class="pre">auto_model_threshold</span></code> (8000 expected real evaluations: RBF below, NN above), <code class="docutils literal notranslate"><span class="pre">retrain_mode</span></code> (<code class="docutils literal notranslate"><span class="pre">full</span></code> or <code class="docutils literal notranslate"><span class="pre">replay_buffer</span></code> for NN), <code class="docutils literal notranslate"><span class="pre">min_retrain_size</span></code> (128 held population points before a retraining), <code class="docutils literal notranslate"><span class="pre">local_val_perc</span></code> (0.5, NN). Model keys: NN <code class="docutils literal notranslate"><span class="pre">hidden_layers</span></code> ([256, 256, 256, 256]), <code class="docutils literal notranslate"><span class="pre">activation_func</span></code> (<code class="docutils literal notranslate"><span class="pre">silu</span></code>), <code class="docutils literal notranslate"><span class="pre">learning_rate</span></code> (1e-3), <code class="docutils literal notranslate"><span class="pre">retrain_learning_rate</span></code> (1.25e-4), <code class="docutils literal notranslate"><span class="pre">max_epochs</span></code> (1000), <code class="docutils literal notranslate"><span class="pre">batch_size_calculation</span></code> (<code class="docutils literal notranslate"><span class="pre">auto_increase</span></code>), <code class="docutils literal notranslate"><span class="pre">dropout_rate</span></code> (0.0), <code class="docutils literal notranslate"><span class="pre">input_transforms</span></code> (per-input feature layer); RBF <code class="docutils literal notranslate"><span class="pre">kernel</span></code> (<code class="docutils literal notranslate"><span class="pre">cubic</span></code>), <code class="docutils literal notranslate"><span class="pre">smoothing</span></code> (0.0); GP <code class="docutils literal notranslate"><span class="pre">kernel</span></code> (Matern, nu=1.5), <code class="docutils literal notranslate"><span class="pre">alpha</span></code> (1e-10), <code class="docutils literal notranslate"><span class="pre">n_restarts_optimizer</span></code> (10)</p></li>
+<li><p><strong>adap_samp_args</strong> – (dict) adaptive sampling settings: <code class="docutils literal notranslate"><span class="pre">adap_samp_type</span></code> (<code class="docutils literal notranslate"><span class="pre">Maximin-Distance</span></code>, <code class="docutils literal notranslate"><span class="pre">Maximin-Distance-Bests</span></code>, <code class="docutils literal notranslate"><span class="pre">kNN-Residual-Error</span></code>, <code class="docutils literal notranslate"><span class="pre">Expected-Improvement</span></code> and <code class="docutils literal notranslate"><span class="pre">Error-Maximization</span></code> for GP, <code class="docutils literal notranslate"><span class="pre">Dropout-Epistemic-Uncertainty</span></code> for NN with dropout), <code class="docutils literal notranslate"><span class="pre">opt_samp_ratio</span></code> (0.8 of the real evaluations go to population points, the rest to adaptive points), <code class="docutils literal notranslate"><span class="pre">N_candidates</span></code> (None: <code class="docutils literal notranslate"><span class="pre">clip(max(1500*NDIM,</span> <span class="pre">200*n_adapt),</span> <span class="pre">5000,</span> <span class="pre">50000)</span></code> Sobol candidates)</p></li>
+<li><p><strong>metric_args</strong> – (dict) real-evaluation ratio and trust rule: <code class="docutils literal notranslate"><span class="pre">r_start</span></code> (0.5), <code class="docutils literal notranslate"><span class="pre">r_end</span></code> (0.05), <code class="docutils literal notranslate"><span class="pre">R2_start</span></code> (0.75), <code class="docutils literal notranslate"><span class="pre">R2_end</span></code> (0.9999), <code class="docutils literal notranslate"><span class="pre">local_metric</span></code> (<code class="docutils literal notranslate"><span class="pre">R2</span></code> or <code class="docutils literal notranslate"><span class="pre">spearman</span></code>), <code class="docutils literal notranslate"><span class="pre">trust_rule</span></code> (<code class="docutils literal notranslate"><span class="pre">min_metric</span></code>, <code class="docutils literal notranslate"><span class="pre">average</span></code>, or <code class="docutils literal notranslate"><span class="pre">local</span></code>), <code class="docutils literal notranslate"><span class="pre">trust_update</span></code> (<code class="docutils literal notranslate"><span class="pre">two_way</span></code> or <code class="docutils literal notranslate"><span class="pre">one_way</span></code>), <code class="docutils literal notranslate"><span class="pre">delta_conv</span></code> (0.001), <code class="docutils literal notranslate"><span class="pre">gen_conv</span></code> (10) (See <strong>Notes</strong> below)</p></li>
+</ul>
+</dd>
+</dl>
+<p><em>OFGS Auxiliary Parameters</em></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>init_args</strong> – (dict) initialization settings: <code class="docutils literal notranslate"><span class="pre">separate_initialization</span></code> (True: OFGS evaluates its own initial sample of <code class="docutils literal notranslate"><span class="pre">init_samp_size</span></code> (400) points designed with <code class="docutils literal notranslate"><span class="pre">init_samp</span></code> (<code class="docutils literal notranslate"><span class="pre">Sobol</span></code> or <code class="docutils literal notranslate"><span class="pre">Latin-Hypercube</span></code>); False: the first population is evaluated completely and becomes the initial training set), <code class="docutils literal notranslate"><span class="pre">perma_test_size</span></code> (200 points of the permanent test set for the global accuracy)</p></li>
+<li><p><strong>fit_eval_args</strong> – (dict) choice of the population points that get a real evaluation: <code class="docutils literal notranslate"><span class="pre">real_eval_type</span></code> (<code class="docutils literal notranslate"><span class="pre">gaussian</span></code>: random by rank with Gaussian weights of width <code class="docutils literal notranslate"><span class="pre">gauss_k</span></code> (5.0); <code class="docutils literal notranslate"><span class="pre">best</span></code>: the top-ranked points), <code class="docutils literal notranslate"><span class="pre">skip_close_evals</span></code> (False; True also reuses real results within <code class="docutils literal notranslate"><span class="pre">delta_conv</span></code> of an evaluated point)</p></li>
+<li><p><strong>const_args</strong> – (dict) constraint handling (None: every output is an objective): <code class="docutils literal notranslate"><span class="pre">obj_const_list</span></code> (<code class="docutils literal notranslate"><span class="pre">obj</span></code> or <code class="docutils literal notranslate"><span class="pre">not_obj</span></code> per output), <code class="docutils literal notranslate"><span class="pre">const_limits</span></code> (<code class="docutils literal notranslate"><span class="pre">{'y&lt;k&gt;':</span> <span class="pre">[lower,</span> <span class="pre">upper]}</span></code>), <code class="docutils literal notranslate"><span class="pre">const_eliminate</span></code> (constraints whose breach eliminates an individual), <code class="docutils literal notranslate"><span class="pre">const_penalty</span></code> (<code class="docutils literal notranslate"><span class="pre">{'y&lt;k&gt;':</span> <span class="pre">penalty</span> <span class="pre">function}</span></code>)</p></li>
+</ul>
+</dd>
+</dl>
+<p><em>OFGS Misc. Parameters</em></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>ncores</strong> – (int) number of parallel processors for the real fitness evaluations made by OFGS itself (<code class="docutils literal notranslate"><span class="pre">evolute</span></code>); not used with <code class="docutils literal notranslate"><span class="pre">ask</span></code>/<code class="docutils literal notranslate"><span class="pre">tell</span></code></p></li>
+<li><p><strong>seed</strong> – (int) random seed for sampling</p></li>
+<li><p><strong>verbose</strong> – (int) print statistics to screen, 0: no print, 1: OFGS print</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="neorl.hybrid.ofgs.OFGS.add_real_data">
+<span class="sig-name descname"><span class="pre">add_real_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">y</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neorl/hybrid/ofgs.html#OFGS.add_real_data"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neorl.hybrid.ofgs.OFGS.add_real_data" title="Link to this definition"></a></dt>
+<dd><p>Adds real evaluations made elsewhere (e.g. real individuals migrating from other MAEO islands) to the training pool: they are used at the next retraining and reused as real values. Points that already have a real result in OFGS are skipped. Call between generations, after the first one.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>X</strong> – (list of lists) points, shape (n, NDIM), in the original variable space</p></li>
+<li><p><strong>y</strong> – (list of lists) real fitness of <code class="docutils literal notranslate"><span class="pre">X</span></code>, all outputs of the fitness function, shape (n, NOUT)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>(int) number of points added to the training pool</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="neorl.hybrid.ofgs.OFGS.evolute">
+<span class="sig-name descname"><span class="pre">evolute</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solutions</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_real</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neorl/hybrid/ofgs.html#OFGS.evolute"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neorl.hybrid.ofgs.OFGS.evolute" title="Link to this definition"></a></dt>
+<dd><p>This function runs one generation of surrogate-assisted evaluation and is called by the optimization algorithm with its population. OFGS selects the points that get a real evaluation (population points and adaptive points), evaluates them with <code class="docutils literal notranslate"><span class="pre">fit_func</span></code> (in parallel with <code class="docutils literal notranslate"><span class="pre">ncores</span></code>), updates the surrogate, and returns real fitness for the evaluated individuals and predictions for the rest. The first call initializes the surrogate (cold start from the population when <code class="docutils literal notranslate"><span class="pre">separate_initialization=False</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>solutions</strong> – (list of lists) the population, shape (N, NDIM), in the original variable space</p></li>
+<li><p><strong>return_real</strong> – (bool) if True, also return the labels of the individuals</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>(np.ndarray) fitness of the population, shape (N, NOBJ), original sense; with <code class="docutils literal notranslate"><span class="pre">return_real=True</span></code> a tuple (fitness, labels), labels of shape (N,): 0 = surrogate prediction, 1 = real value evaluated in this generation, 2 = real value reused</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="neorl.hybrid.ofgs.OFGS.set_perma_test">
+<span class="sig-name descname"><span class="pre">set_perma_test</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">y</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/neorl/hybrid/ofgs.html#OFGS.set_perma_test"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#neorl.hybrid.ofgs.OFGS.set_perma_test" title="Link to this definition"></a></dt>
+<dd><p>Inserts an already evaluated permanent test set, before the first generation. OFGS then neither generates nor evaluates its own test set and <code class="docutils literal notranslate"><span class="pre">init_args['perma_test_size']</span></code> is ignored. Used by MAEO to give all islands the same test set.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>X</strong> – (list of lists) test points, shape (n_test, NDIM) with <code class="docutils literal notranslate"><span class="pre">n_test</span> <span class="pre">&gt;=</span> <span class="pre">2</span></code>, in the original variable space</p></li>
+<li><p><strong>y</strong> – (list of lists) real fitness of <code class="docutils literal notranslate"><span class="pre">X</span></code>, all outputs of the fitness function, shape (n_test, NOUT)</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="example">
+<h2>Example<a class="headerlink" href="#example" title="Link to this heading"></a></h2>
+<p>NSGA-III with an OFGS surrogate model (neural network) on the DTLZ2 benchmark:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1">#---------------------------------------------------------------------------</span>
+<span class="c1"># OFGS: Optimization Framework with Guiding Surrogates (standalone use)</span>
+<span class="c1"># NSGA-III on DTLZ2 (3 objectives) with an OFGS surrogate: in every generation OFGS evaluates</span>
+<span class="c1"># only a share of the population with the real fitness function and predicts the rest with a</span>
+<span class="c1"># neural network. The share starts at r_start and decreases as the surrogate becomes accurate.</span>
+<span class="c1">#---------------------------------------------------------------------------</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neorl</span><span class="w"> </span><span class="kn">import</span> <span class="n">NSGAIII</span><span class="p">,</span> <span class="n">OFGS</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">neorl.benchmarks.dtlz</span><span class="w"> </span><span class="kn">import</span> <span class="n">DTLZ2</span>   <span class="c1">#Multi-objective benchmark</span>
+
+<span class="c1">#parameters</span>
+<span class="n">NOBJ</span> <span class="o">=</span> <span class="mi">3</span>   <span class="c1">#number of objectives to optimize</span>
+<span class="n">nx</span> <span class="o">=</span> <span class="mi">7</span>
+<span class="n">lambda_</span> <span class="o">=</span> <span class="mi">30</span>
+<span class="n">ngen</span> <span class="o">=</span> <span class="mi">6</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">DTLZ2</span><span class="p">(</span><span class="n">n_var</span><span class="o">=</span><span class="n">nx</span><span class="p">,</span> <span class="n">n_obj</span><span class="o">=</span><span class="n">NOBJ</span><span class="p">)</span>
+<span class="n">dtlz2</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">evaluate</span>                <span class="c1">#objective function: x (nx,) -&gt; (NOBJ,)</span>
+
+<span class="c1">#Setup the parameter space</span>
+<span class="n">BOUNDS</span><span class="o">=</span><span class="p">{}</span>
+<span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="n">nx</span><span class="o">+</span><span class="mi">1</span><span class="p">):</span>
+    <span class="n">BOUNDS</span><span class="p">[</span><span class="s1">'x'</span><span class="o">+</span><span class="nb">str</span><span class="p">(</span><span class="n">i</span><span class="p">)]</span><span class="o">=</span><span class="p">[</span><span class="s1">'float'</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+
+<span class="c1">#setup the surrogate: cold start from the optimizer's first population, a 30-point permanent</span>
+<span class="c1">#test set (global accuracy), a small neural network retrained every 30 new population points</span>
+<span class="n">surrogate</span> <span class="o">=</span> <span class="n">OFGS</span><span class="p">(</span><span class="n">fit_func</span><span class="o">=</span><span class="n">dtlz2</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s1">'min'</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="n">BOUNDS</span><span class="p">,</span> <span class="n">Ngen</span><span class="o">=</span><span class="n">ngen</span><span class="p">,</span>
+                 <span class="n">init_args</span><span class="o">=</span><span class="p">{</span><span class="s1">'separate_initialization'</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span> <span class="s1">'perma_test_size'</span><span class="p">:</span> <span class="mi">30</span><span class="p">},</span>
+                 <span class="n">model_args</span><span class="o">=</span><span class="p">{</span><span class="s1">'model_type'</span><span class="p">:</span> <span class="s1">'Neural-Network'</span><span class="p">,</span> <span class="s1">'hidden_layers'</span><span class="p">:</span> <span class="p">[</span><span class="mi">16</span><span class="p">,</span> <span class="mi">16</span><span class="p">],</span> <span class="s1">'max_epochs'</span><span class="p">:</span> <span class="mi">50</span><span class="p">,</span>
+                             <span class="s1">'min_retrain_size'</span><span class="p">:</span> <span class="mi">30</span><span class="p">},</span>
+                 <span class="n">ncores</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">verbose</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+<span class="c1">#setup and evolute NSGA-III; every generation is evaluated through the surrogate</span>
+<span class="n">nsgaiii</span> <span class="o">=</span> <span class="n">NSGAIII</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s1">'min'</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="n">BOUNDS</span><span class="p">,</span> <span class="n">fit</span><span class="o">=</span><span class="n">dtlz2</span><span class="p">,</span> <span class="n">lambda_</span><span class="o">=</span><span class="n">lambda_</span><span class="p">,</span> <span class="n">mutpb</span><span class="o">=</span><span class="mf">0.35</span><span class="p">,</span> <span class="n">cxmode</span><span class="o">=</span><span class="s1">'blend'</span><span class="p">,</span> <span class="n">cxpb</span><span class="o">=</span><span class="mf">0.65</span><span class="p">,</span>
+                  <span class="n">ncores</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mi">12</span><span class="p">,</span> <span class="n">sorting</span><span class="o">=</span><span class="s1">'log'</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">surrogate_model</span><span class="o">=</span><span class="n">surrogate</span><span class="p">)</span>
+<span class="n">x_best</span><span class="p">,</span> <span class="n">y_best</span><span class="p">,</span> <span class="n">es_hist</span> <span class="o">=</span> <span class="n">nsgaiii</span><span class="o">.</span><span class="n">evolute</span><span class="p">(</span><span class="n">ngen</span><span class="o">=</span><span class="n">ngen</span><span class="p">,</span> <span class="n">verbose</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+<span class="n">n_individuals</span> <span class="o">=</span> <span class="n">lambda_</span> <span class="o">*</span> <span class="p">(</span><span class="n">ngen</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>   <span class="c1">#initial population + ngen generations</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'------------------------ OFGS Summary --------------------------'</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'Individuals evaluated by the optimizer:'</span><span class="p">,</span> <span class="n">n_individuals</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'Real fitness evaluations by OFGS:'</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">surrogate</span><span class="o">.</span><span class="n">real_eval_count</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'Real evaluations per generation:'</span><span class="p">,</span> <span class="n">surrogate</span><span class="o">.</span><span class="n">dynamic_run_per_gen_history</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'Real-evaluation ratio r per retraining:'</span><span class="p">,</span> <span class="p">[</span><span class="nb">round</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="mi">3</span><span class="p">)</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">surrogate</span><span class="o">.</span><span class="n">r_history</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'Pareto front size of the last population:'</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">es_hist</span><span class="p">[</span><span class="s1">'global_fitness'</span><span class="p">]))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'----------------------------------------------------------------'</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>For OFGS on the islands of MAEO, see the second example of <a class="reference internal" href="maeo.html#maeo"><span class="std std-ref">MAEO</span></a>.</p>
+</section>
+<section id="notes">
+<h2>Notes<a class="headerlink" href="#notes" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Standalone use: pass the OFGS object as <code class="docutils literal notranslate"><span class="pre">surrogate_model</span></code> to NSGA-II or NSGA-III. The optimizer then calls <code class="docutils literal notranslate"><span class="pre">evolute</span></code> with every population (including the initial one), and OFGS evaluates the selected points with <code class="docutils literal notranslate"><span class="pre">fit_func</span></code> (in parallel with <code class="docutils literal notranslate"><span class="pre">ncores</span></code>). Use with MAEO: OFGS is driven through <code class="docutils literal notranslate"><span class="pre">ask</span></code>/<code class="docutils literal notranslate"><span class="pre">tell</span></code>, MAEO evaluates the points, and <code class="docutils literal notranslate"><span class="pre">fit_func</span></code> can be None.</p></li>
+<li><p>Every <code class="docutils literal notranslate"><span class="pre">OFGS.evolute(solutions)</span></code> call is one “surrogate generation”. With <code class="docutils literal notranslate"><span class="pre">N</span></code> individuals and the real-evaluation ratio <code class="docutils literal notranslate"><span class="pre">r</span></code>, OFGS evaluates <code class="docutils literal notranslate"><span class="pre">n_real</span> <span class="pre">=</span> <span class="pre">max(1,</span> <span class="pre">round(r*N))</span></code> points: a share <code class="docutils literal notranslate"><span class="pre">opt_samp_ratio</span></code> of them are population individuals chosen by their predicted performance, and the rest are adaptive sampling points chosen in the input space (<code class="docutils literal notranslate"><span class="pre">adap_samp_type</span></code>). The returned fitness is the real value for the evaluated individuals and the surrogate prediction for the others.</p></li>
+<li><p>The surrogate evaluation ratio <code class="docutils literal notranslate"><span class="pre">r</span></code> starts at <code class="docutils literal notranslate"><span class="pre">r_start</span></code> and follows the trust rule at every retraining: the local accuracy (on the most recent real population points) and the global accuracy (R² on the permanent test set) are mapped to a ratio between <code class="docutils literal notranslate"><span class="pre">r_start</span></code> (accuracy at or below <code class="docutils literal notranslate"><span class="pre">R2_start</span></code>) and <code class="docutils literal notranslate"><span class="pre">r_end</span></code> (accuracy at or above <code class="docutils literal notranslate"><span class="pre">R2_end</span></code>). With <code class="docutils literal notranslate"><span class="pre">trust_update='two_way'</span></code>, <code class="docutils literal notranslate"><span class="pre">r</span></code> also increases again when the accuracy drops; with <code class="docutils literal notranslate"><span class="pre">'one_way'</span></code> it only decreases.</p></li>
+<li><p>The surrogate is retrained when <code class="docutils literal notranslate"><span class="pre">min_retrain_size</span></code> new real population points have been collected (held set); these points measure the local accuracy before they enter the training data.</p></li>
+<li><p>Initialization: with <code class="docutils literal notranslate"><span class="pre">separate_initialization=True</span></code>, OFGS evaluates its own initial sample of <code class="docutils literal notranslate"><span class="pre">init_samp_size</span></code> points before the first generation; with <code class="docutils literal notranslate"><span class="pre">False</span></code> (cold start), the first population is evaluated completely and becomes the initial training set. The permanent test set of <code class="docutils literal notranslate"><span class="pre">perma_test_size</span></code> random points is evaluated in both cases, unless it is given with <code class="docutils literal notranslate"><span class="pre">set_perma_test</span></code> (MAEO gives all islands one common test set with <code class="docutils literal notranslate"><span class="pre">run_joint_perma_test</span></code>).</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">model_type=None</span></code>, the model is selected from the expected number of real evaluations (<code class="docutils literal notranslate"><span class="pre">Ngen</span></code> is needed for this): radial basis functions up to <code class="docutils literal notranslate"><span class="pre">auto_model_threshold</span></code> evaluations, a neural network above. The Gaussian process is used only when selected.</p></li>
+<li><p>Adaptive sampling points are chosen from a pool of scrambled Sobol candidates. Without <code class="docutils literal notranslate"><span class="pre">N_candidates</span></code>, the pool size is <code class="docutils literal notranslate"><span class="pre">clip(max(1500*NDIM,</span> <span class="pre">200*n_adapt),</span> <span class="pre">5000,</span> <span class="pre">50000)</span></code>; when all variables are integers, it is at most the number of distinct points.</p></li>
+<li><p>Individuals that already have a real result (exact duplicates, or within <code class="docutils literal notranslate"><span class="pre">delta_conv</span></code> with <code class="docutils literal notranslate"><span class="pre">skip_close_evals=True</span></code>) are not evaluated again; their real value is reused.</p></li>
+<li><p>Constraints (<code class="docutils literal notranslate"><span class="pre">const_args</span></code>): every fitness output is modeled. Penalty constraints add penalties to the objectives, and individuals that breach an elimination constraint get the reference point (nadir) as their objectives and are not chosen for a real evaluation.</p></li>
+<li><p>The number of real fitness evaluations is counted in <code class="docutils literal notranslate"><span class="pre">real_eval_count</span></code>, separately for the initial sample (or first population), the permanent test set, the population points, and the adaptive points.</p></li>
+<li><p>The histories of a run are written to CSV files by the printing functions, each with a <code class="docutils literal notranslate"><span class="pre">filename</span></code> argument: <code class="docutils literal notranslate"><span class="pre">optimization_population_history_print</span></code> writes every individual returned to the optimizer in every generation with its (mixed real/surrogate) fitness; <code class="docutils literal notranslate"><span class="pre">fitness_function_run_history_print</span></code> writes every real fitness evaluation with its generation (generation 0: initialization); <code class="docutils literal notranslate"><span class="pre">error_print</span></code> writes the local and global accuracy, the trust-rule values, and the ratio <code class="docutils literal notranslate"><span class="pre">r</span></code> at every retraining; <code class="docutils literal notranslate"><span class="pre">convergence_history_print</span></code> writes the hypervolume (best fitness for one objective) of every generation, its running best, and the convergence flag; <code class="docutils literal notranslate"><span class="pre">training_history_print</span></code> writes the training periods of the neural network (data sizes, epochs, validation losses, learning rates); and <code class="docutils literal notranslate"><span class="pre">constraint_history_print</span></code> writes the breaches and predictions of every constraint in every generation (with <code class="docutils literal notranslate"><span class="pre">const_args</span></code>).</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="maeo.html" class="btn btn-neutral float-left" title="Multiobjective Animorphic Ensemble Optimization (MAEO)" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="edev.html" class="btn btn-neutral float-right" title="Ensemble of Differential Evolution Variants (EDEV)" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Exelon Corp., MIT &amp; UM.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

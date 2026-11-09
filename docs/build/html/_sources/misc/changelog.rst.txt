@@ -6,6 +6,17 @@ Change Log
 Stable Releases (for users)
 ------------------------------
 
+Release 1.10.0 (2026-11-09)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+  pip install neorl==1.10.0
+
+- Introducing multiobjective ensemble algorithm MAEO, surrogate-assisted optimization framework OFGS, and an optional OFGS surrogate model option on every MAEO island.
+- NSGA-II and NSGA-III: new ask/tell interface (ask, tell, warm_start, get_population) and an optional surrogate_model argument.
+- Updated multiobjective tools to support MAEO and OFGS algorithms.
+
 Release 1.9 (2026-09-16)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
