@@ -11,6 +11,7 @@ from scipy.stats import spearmanr
 import tensorflow as tf
 from joblib import Parallel, delayed
 from neorl.multi.tools import ind_performance_metric, hypervolume_nd
+from neorl.evolu.discrete import encode_grid_to_discrete, decode_discrete_to_grid, encode_grid_indv_to_discrete
 import warnings
 import math
 import itertools
@@ -240,6 +241,19 @@ class OFGS:
         #   opt_samp_ratio        population share of n_real; 1 - opt_samp_ratio goes to adaptive sampling
         self._model_args_given = dict(model_args or {})
         self._adap_samp_args_given = dict(adap_samp_args or {})
+        # Grid variables ['grid', (value1, value2, ...)] (NEORL convention): encoded as integer indices 0 .. n-1
+        # (encode_grid_to_discrete). The class works in this encoded space (self.bounds, histories, models); points
+        # are encoded where they enter (evolute, ask, set_perma_test, add_real_data) and decoded where they leave
+        # (fit_func calls, points returned by ask, CSV prints). self.orig_bounds keeps the bounds as given.
+        self.orig_bounds = bounds
+        self.grid_flag = bool(bounds) and any(b[0] == 'grid' for b in bounds.values())
+        self.bounds_map = {}
+        if self.grid_flag:
+            for key, b in bounds.items():
+                if b[0] == 'grid' and (len(b) != 2 or len(b[1]) < 2):
+                    raise ValueError(f"bounds['{key}'] must have format ['grid', (value1, value2, ...)] with at "
+                                     f"least 2 values")
+            bounds, self.bounds_map = encode_grid_to_discrete(bounds)
         self.bounds = bounds
         self.ncores = ncores
         self.verbose = verbose
@@ -314,7 +328,7 @@ class OFGS:
                 raise ValueError(f"bounds['{key}'] must have format ['type', lower, upper]")
             var_type, lower, upper = bound_info
             if var_type not in ['int', 'float']:
-                raise ValueError(f"Variable type must be 'int' or 'float', got '{var_type}' for {key}")
+                raise ValueError(f"Variable type must be 'int', 'float' or 'grid', got '{var_type}' for {key}")
             if upper <= lower:
                 raise ValueError(f"Upper bound must be greater than lower bound for {key}")
         
@@ -906,6 +920,7 @@ class OFGS:
     def _run_fitness_function(self, solutions):
         """Run fitness function on solutions with parallel processing if ncores > 1"""
         try:
+            solutions = self._decode_points(solutions)  # fit_func works in the original variable space
             if self.ncores == 1:
                 results = []
                 for sol in solutions:
@@ -917,6 +932,20 @@ class OFGS:
         except Exception as e:
             raise RuntimeError(f"Fitness function evaluation failed: {str(e)}")
         return self._as_fitness(results)
+
+    def _encode_points(self, X):
+        """Points in the original variable space (list of lists) -> encoded (grid values as indices); no grid: X."""
+        if not self.grid_flag:
+            return X
+        return [encode_grid_indv_to_discrete(list(x), self.orig_bounds, self.bounds_map) for x in X]
+
+    def _decode_points(self, X):
+        """Encoded points (list of lists) -> original variable space (grid values, int variables as int); no grid: X."""
+        if not self.grid_flag:
+            return X
+        types = [b[0] for b in self.bounds.values()]
+        return [decode_discrete_to_grid([int(round(v)) if t == 'int' else v for v, t in zip(x, types)],
+                                        self.orig_bounds, self.bounds_map) for x in X]
 
     def _as_fitness(self, results):
         """
@@ -1728,7 +1757,7 @@ class OFGS:
         """
         if self.model is not None:
             raise RuntimeError("set_perma_test() must be called before the first evolute call.")
-        X = [[float(v) for v in x] for x in X]
+        X = [[float(v) for v in x] for x in self._encode_points(X)]
         y = [[float(v) for v in f] for f in y]
         if len(X) < 2 or len(X) != len(y):
             raise ValueError(f"set_perma_test: X and y must have the same length >= 2 (got {len(X)} and {len(y)})")
@@ -1761,7 +1790,7 @@ class OFGS:
             raise RuntimeError("add_real_data() needs an initialized surrogate (after the first generation).")
         if self._generation_state is not None:
             raise RuntimeError("add_real_data() cannot be called between ask() and tell().")
-        X = [[float(v) for v in x] for x in X]
+        X = [[float(v) for v in x] for x in self._encode_points(X)]
         y = self._as_fitness(y)  # (n, NOUT), checked against NOUT
         if len(X) != len(y):
             raise ValueError(f"add_real_data: X and y must have the same length (got {len(X)} and {len(y)})")
@@ -1818,7 +1847,7 @@ class OFGS:
         """
         if self.fit_func is None:
             raise ValueError("evolute() needs fit_func; with fit_func=None use ask() and tell().")
-        points_to_evaluate = self._select_points(solutions)
+        points_to_evaluate = self._select_points(self._encode_points(solutions))
 
         if self.verbose:
             print(f"Running fitness function on {len(points_to_evaluate)} points")
@@ -1848,7 +1877,7 @@ class OFGS:
         """
         if self.model is None and self.separate_initialization:
             raise ValueError("ask()/tell() requires init_args['separate_initialization']=False")
-        return self._select_points(solutions, external=True)
+        return self._decode_points(self._select_points(self._encode_points(solutions), external=True))
 
     def tell(self, real_fitnesses, return_real=False):
         """
@@ -2465,7 +2494,7 @@ class OFGS:
             for gen, population in self.optimization_population_history:
                 for i, (sol, fit) in enumerate(population):
                     extra = [outputs[gen][i] if gen in outputs else None] if self.const_limits else []
-                    writer.writerow([gen, sol, fit] + extra)
+                    writer.writerow([gen, self._decode_points([sol])[0], fit] + extra)
 
     def constraint_history_print(self, filename="constraint_history.csv"):
         """Print the constraint history (one row per generation and constraint, see _record_constraints) to CSV"""
@@ -2486,7 +2515,7 @@ class OFGS:
             
             for gen, runs in self.fitness_function_run_history:
                 for sol, fit in runs:
-                    writer.writerow([gen, sol, fit])
+                    writer.writerow([gen, self._decode_points([sol])[0], fit])
         
     def training_history_print(self, filename="training_history.csv"):
         """Print NN training-period history to CSV (learning-rate log as 'lr@start_epoch' entries)"""
