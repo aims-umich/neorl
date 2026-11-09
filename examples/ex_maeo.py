@@ -1,5 +1,5 @@
 #---------------------------------------------------------------------------
-# MAEO: Multi-objective Animorphic Ensemble Optimization (islands with migration)
+# MAEO: Multiobjective Animorphic Ensemble Optimization (islands with migration)
 # Four islands (2 NSGA-II, 2 NSGA-III with different settings) on DTLZ2 with 3 objectives.
 # MAEO evaluates the points of all islands in one parallel pool (ncores) every generation;
 # between cycles, individuals migrate between islands and island sizes change.

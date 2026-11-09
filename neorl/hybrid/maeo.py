@@ -12,6 +12,25 @@ from neorl.multi.tools import nondominated_fronts, ind_performance_metric, hyper
 # from PyMoo_Wrappers_v2 import SPEA2Wrapper, SMSEMOAWrapper, CTAEAWrapper, AGEMOEA2Wrapper, RVEAWrapper, MOEADWrapper
     
 class MAEO:
+    r"""
+    Multiobjective Animorphic Ensemble Optimization (MAEO)
+
+    *MAEO Major Parameters*
+
+    :param mode: (str) problem type, either ``min`` for minimization problem or ``max`` for maximization
+    :param bounds: (dict) input parameter type and lower/upper bounds in dictionary form. Example: ``bounds={'x1': ['int', 1, 4], 'x2': ['float', 0.1, 0.8], 'x3': ['grid', ('blue', 'red')]}``
+    :param fit: (function) the fitness function, returns the ``n_obj`` objectives of one individual (list or 1-D array)
+    :param optimizers: (list of dict) one specification per island, ``{'type': 'NSGAII' or 'NSGAIII', <arguments of that NEORL algorithm>}``, e.g. ``{'type': 'NSGAII', 'cxmode': 'blend', 'cxpb': 0.65, 'mutpb': 0.35}``. MAEO sets ``mode``, ``bounds``, ``fit``, ``lambda_``, ``ncores``, and ``seed`` of every island. For NSGA-III, ``p`` defaults by ``n_obj`` (12, 6, 3, 2 for ``n_obj`` up to 3, 5, 8, and above)
+    :param gen_per_cycle: (int) number of generations per cycle, i.e. between two migrations
+    :param n_obj: (int) number of objectives
+    :param lambda\_: (int) initial population size of every island
+    :param surrogate_models: (list) one entry per island (same order as ``optimizers``): an ``OFGS`` object with ``init_args={'separate_initialization': False}`` (its ``fit_func`` may be None), or None for an island without surrogate. If None, no island uses a surrogate (See **Notes** below)
+
+    *MAEO Misc. Parameters*
+
+    :param ncores: (int) number of parallel processors for the fitness evaluations (one pool over all islands in every generation)
+    :param seed: (int) random seed for sampling (NEORL random streams are seeded once at the start of ``evolute``)
+    """
     # Island algorithms: 'type' of an optimizer specification -> NEORL class (ask/tell interface)
     OPTIMIZER_TYPES = {'NSGAII': NSGAII, 'NSGAIII': NSGAIII}
     # pymoo islands are not part of v30:
@@ -22,37 +41,6 @@ class MAEO:
 
     def __init__(self, bounds, fit, optimizers, gen_per_cycle, n_obj, ncores=1,
                  mode="min", seed=None, lambda_=25, surrogate_models=None, **kwargs):
-        """
-        Parameters
-        ----------
-        bounds : dict
-            NEORL bounds, e.g. {'x1': ['float', 0.0, 1.0], ...}.
-        fit : callable
-            Fitness function x (NDIM,) -> objectives (NOBJ,), original sense. Evaluated by MAEO only.
-        optimizers : list of dict
-            One specification per island: {'type': 'NSGAII' or 'NSGAIII', <arguments of that NEORL class>}, e.g.
-            {'type': 'NSGAII', 'cxmode': 'blend', 'cxpb': 0.65, 'mutpb': 0.35}. MAEO sets mode, bounds, fit,
-            lambda_, ncores and seed. NSGA-III: p defaults by n_obj (12, 6, 3, 2 for n_obj <= 3, 5, 8, more).
-        gen_per_cycle : int
-            Generations per cycle (between migrations).
-        n_obj : int
-            Number of objectives.
-        ncores : int
-            Parallel workers for the fitness evaluations (one flat pool over all islands per generation).
-        mode : str
-            "min" or "max".
-        seed : int or None
-            Seeds NEORL's global random streams once at the start of evolute() (set_neorl_seed); islands are
-            created with seed=None, so recreating them does not reseed.
-        lambda_ : int
-            Initial population size of every island.
-        surrogate_models : list or None
-            One entry per island (same order as optimizers): an OFGS object used through ask()/tell()
-            (init_args['separate_initialization']=False; fit_func may be None), or None for an island without
-            surrogate. Each OFGS starts cold from its island's first population. Real evaluations of all islands
-            are made by MAEO (the ncores argument of OFGS is not used here). Optional: run_joint_perma_test(n) before evolute() gives all OFGS the same
-            permanent test set.
-        """
         self.bounds = bounds
         self.fit = fit
         self.gen_per_cycle = gen_per_cycle
@@ -175,13 +163,11 @@ class MAEO:
 
     def run_joint_perma_test(self, n):
         """
-        Common permanent test set for all island surrogates: n points sampled uniformly at random within the
-        bounds (generator seeded with the MAEO seed), evaluated in MAEO's pool (ncores) and inserted into every
-        OFGS with set_perma_test(); their own perma_test_size is ignored. Call before evolute().
+        Generates one permanent test set for all island surrogates: ``n`` points sampled uniformly within the bounds, evaluated once in the MAEO pool, and given to every ``OFGS`` (their own ``perma_test_size`` is then ignored). Call before ``evolute``; needs at least one surrogate model.
 
-        Returns
-        -------
-        X : list of lists, shape (n, NDIM); y : list of lists, shape (n, NOUT)
+        :param n: (int) number of test points
+
+        :return: (tuple) (test points, list of lists of shape (n, NDIM); their fitness outputs, list of lists of shape (n, NOUT))
         """
         if not self.surrogate_models:
             raise ValueError("run_joint_perma_test() needs at least one surrogate model (surrogate_models); "
@@ -447,15 +433,9 @@ class MAEO:
         """
         Evaluate a flat list of points with single-layer parallelism.
 
-        Parameters
-        ----------
-        all_points : list of lists
-            Points in the original variable space.
-        num_cores : int
-            Number of parallel workers (1 → serial).
+        :param all_points: (list of lists) Points in the original variable space.
+        :param num_cores: (int) Number of parallel workers (1 → serial).
 
-        Returns
-        -------
         list of lists
             Fitness values in the original sense, one entry per point.
         """
@@ -489,16 +469,12 @@ class MAEO:
         fitness values (mixed). For non-surrogate islands it is the real
         fitness of every evaluated point.
 
-        Parameters
-        ----------
-        cycle : int
-        gen : int
-        island_ids : list of int
-        per_island_points : list of list of lists
-        per_island_fitness : list of list of lists
-        per_island_labels : list of lists of int
-            Per individual: 0 = surrogate prediction, 1 = real value evaluated in this generation,
-            2 = real value reused (OFGS labels; always 1 for islands without surrogate).
+        :param cycle: (int)
+        :param gen: (int)
+        :param island_ids: (list of int)
+        :param per_island_points: (list of list of lists)
+        :param per_island_fitness: (list of list of lists)
+        :param per_island_labels: (list of lists of int) Per individual: 0 = surrogate prediction, 1 = real value evaluated in this generation, 2 = real value reused (OFGS labels; always 1 for islands without surrogate).
         """
         for island_id, points, fitnesses, labels in zip(island_ids,
                                                          per_island_points,
@@ -526,17 +502,11 @@ class MAEO:
         (opt_points + adapt_points selected by the surrogate), not the full
         lambda_ population.
 
-        Parameters
-        ----------
-        cycle : int
-        gen : int
-        island_ids : list of int
-        per_island_real_points : list of list of lists
-            Real-evaluated x vectors per island. For non-surrogate islands
-            this equals per_island_requests; for surrogate islands these are
-            the points returned by the island's OFGS ask().
-        per_island_real_fitness : list of list of lists
-            Corresponding real fitness values.
+        :param cycle: (int)
+        :param gen: (int)
+        :param island_ids: (list of int)
+        :param per_island_real_points: (list of list of lists) Real-evaluated x vectors per island. For non-surrogate islands this equals per_island_requests; for surrogate islands these are the points returned by the island's OFGS ask().
+        :param per_island_real_fitness: (list of list of lists) Corresponding real fitness values.
         """
         for island_id, points, fitnesses in zip(island_ids,
                                                  per_island_real_points,
@@ -597,25 +567,14 @@ class MAEO:
 
     def evolute(self, max_cycles, verbose=False, migration_stats=False, conv_help=None):
         """
-        Evolution loop with single-layer parallelism: in every generation all islands ask() their points,
-        MAEO evaluates them together (ncores) and tell()s the islands. Islands start from their own random
-        initial population (cold start).
+        This function evolutes the MAEO algorithm for a number of cycles. In every generation, all islands ask for their points, MAEO evaluates them together in one parallel pool, and tells the islands their fitness. Between cycles, individuals migrate between the islands.
 
-        Parameters
-        ----------
-        max_cycles : int
-            Total number of evolution cycles (including convergence-help cycles when conv_help is set).
-        verbose : bool
-            Print per-cycle statistics.
-        migration_stats : bool
-            Compute and print migration matrix diagnostics.
-        conv_help : float or None
-            Fraction of cycles to run as a single-island convergence-help phase (e.g. 0.2 means the last
-            20 % of cycles merge all islands into the best-performing one).
+        :param max_cycles: (int) total number of cycles, including the convergence help cycles
+        :param verbose: (bool) print statistics to screen
+        :param migration_stats: (bool) compute and print the migration matrix diagnostics
+        :param conv_help: (float) fraction of ``max_cycles`` run as the convergence help phase, where all islands are merged into the best one (e.g. 0.2 for the last 20% of cycles). If None, no convergence help phase
 
-        Returns
-        -------
-        [final_solutions, final_fitness, metadata]
+        :return: (list) [final solutions, final fitness, and a dictionary of results and histories] (See **Notes** below)
         """
         # ── Cycle bookkeeping ─────────────────────────────────────────────
         conv_help_cycles = int(conv_help * max_cycles) if conv_help is not None else 0

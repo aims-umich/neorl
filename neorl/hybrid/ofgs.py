@@ -97,6 +97,31 @@ class PerInputTransform(tf.keras.layers.Layer):
 
 
 class OFGS:
+    """
+    Optimization Framework with Guiding Surrogates (OFGS)
+
+    *OFGS Major Parameters*
+
+    :param fit_func: (function) the fitness function, returns all outputs of one individual (objectives and constrained outputs). May be None when OFGS is used through ``ask``/``tell`` (e.g. in MAEO)
+    :param mode: (str) problem type, either ``min`` for minimization problem or ``max`` for maximization
+    :param bounds: (dict) input parameter type and lower/upper bounds in dictionary form. Example: ``bounds={'x1': ['int', 1, 4], 'x2': ['float', 0.1, 0.8], 'x3': ['grid', ('blue', 'red')]}``
+    :param Ngen: (int) number of optimizer generations to be run (initial population not counted), used only for the automatic model selection
+    :param model_args: (dict) surrogate model settings. Common keys: ``model_type`` (None for automatic, ``Neural-Network``, ``Radial-Basis-Functions``, or ``Gaussian-Process``), ``auto_model_threshold`` (8000 expected real evaluations: RBF below, NN above), ``retrain_mode`` (``full`` or ``replay_buffer`` for NN), ``min_retrain_size`` (128 held population points before a retraining), ``local_val_perc`` (0.5, NN). Model keys: NN ``hidden_layers`` ([256, 256, 256, 256]), ``activation_func`` (``silu``), ``learning_rate`` (1e-3), ``retrain_learning_rate`` (1.25e-4), ``max_epochs`` (1000), ``batch_size_calculation`` (``auto_increase``), ``dropout_rate`` (0.0), ``input_transforms`` (per-input feature layer); RBF ``kernel`` (``cubic``), ``smoothing`` (0.0); GP ``kernel`` (Matern, nu=1.5), ``alpha`` (1e-10), ``n_restarts_optimizer`` (10)
+    :param adap_samp_args: (dict) adaptive sampling settings: ``adap_samp_type`` (``Maximin-Distance``, ``Maximin-Distance-Bests``, ``kNN-Residual-Error``, ``Expected-Improvement`` and ``Error-Maximization`` for GP, ``Dropout-Epistemic-Uncertainty`` for NN with dropout), ``opt_samp_ratio`` (0.8 of the real evaluations go to population points, the rest to adaptive points), ``N_candidates`` (None: ``clip(max(1500*NDIM, 200*n_adapt), 5000, 50000)`` Sobol candidates)
+    :param metric_args: (dict) real-evaluation ratio and trust rule: ``r_start`` (0.5), ``r_end`` (0.05), ``R2_start`` (0.75), ``R2_end`` (0.9999), ``local_metric`` (``R2`` or ``spearman``), ``trust_rule`` (``min_metric``, ``average``, or ``local``), ``trust_update`` (``two_way`` or ``one_way``), ``delta_conv`` (0.001), ``gen_conv`` (10) (See **Notes** below)
+
+    *OFGS Auxiliary Parameters*
+
+    :param init_args: (dict) initialization settings: ``separate_initialization`` (True: OFGS evaluates its own initial sample of ``init_samp_size`` (400) points designed with ``init_samp`` (``Sobol`` or ``Latin-Hypercube``); False: the first population is evaluated completely and becomes the initial training set), ``perma_test_size`` (200 points of the permanent test set for the global accuracy)
+    :param fit_eval_args: (dict) choice of the population points that get a real evaluation: ``real_eval_type`` (``gaussian``: random by rank with Gaussian weights of width ``gauss_k`` (5.0); ``best``: the top-ranked points), ``skip_close_evals`` (False; True also reuses real results within ``delta_conv`` of an evaluated point)
+    :param const_args: (dict) constraint handling (None: every output is an objective): ``obj_const_list`` (``obj`` or ``not_obj`` per output), ``const_limits`` (``{'y<k>': [lower, upper]}``), ``const_eliminate`` (constraints whose breach eliminates an individual), ``const_penalty`` (``{'y<k>': penalty function}``)
+
+    *OFGS Misc. Parameters*
+
+    :param ncores: (int) number of parallel processors for the real fitness evaluations made by OFGS itself (``evolute``); not used with ``ask``/``tell``
+    :param seed: (int) random seed for sampling
+    :param verbose: (int) print statistics to screen, 0: no print, 1: OFGS print
+    """
     # Optimization Framework with Guiding Surrogates (renamed from SurrogateModel, SurrogateModel_v14.py)
     MODEL_TYPES = ["Gaussian-Process", "Neural-Network", "Radial-Basis-Functions"]
     ADAP_TYPES = ["Expected-Improvement", "Error-Maximization", "Maximin-Distance", "kNN-Residual-Error",
@@ -554,16 +579,9 @@ class OFGS:
 
     def _apply_constraints(self, y):
         """
-        Constrained objectives of a population, y : array (n, NOUT), all outputs (real or predicted).
+        Constrained objectives of a population; y : array (n, NOUT), all outputs (real or predicted).
 
-        Returns
-        -------
-        obj : np.ndarray (n, NOBJ), objectives (columns obj_idx) with the summed penalties of the breached
-              penalty constraints (added for mode="min", subtracted for "max"); individuals breaching an
-              elimination constraint get the reference point (nadir) instead
-        eliminated : np.ndarray (n,) bool, breaches at least one elimination constraint
-        elim_violation : np.ndarray (n,), sum over the elimination constraints of v_k / scaler_y std_k
-        feasible : np.ndarray (n,) bool, breaches no constraint of const_limits
+        :return: (tuple) (obj, eliminated, elim_violation, feasible): obj (np.ndarray (n, NOBJ)) objectives (columns obj_idx) with the summed penalties of the breached penalty constraints (added for mode="min", subtracted for "max"), individuals breaching an elimination constraint get the reference point (nadir) instead; eliminated (np.ndarray (n,) bool) breaches at least one elimination constraint; elim_violation (np.ndarray (n,)) sum over the elimination constraints of v_k / scaler_y std_k; feasible (np.ndarray (n,) bool) breaches no constraint of const_limits
         """
         y = np.asarray(y, dtype=float).reshape(-1, self.NOUT)
         n = len(y)
@@ -1097,13 +1115,8 @@ class OFGS:
         """
         Train the surrogate model on the training pool (self.training_X, self.training_y).
 
-        Parameters
-        ----------
-        first_run : bool
-            True only for the very first training on the initial sample (always the whole pool).
-        n_current : int
-            Number of points that entered the training pool since the last training; they are the
-            last n_current entries of the pool. Used by retrain_mode="replay_buffer".
+        :param first_run: (bool) True only for the very first training on the initial sample (always the whole pool).
+        :param n_current: (int) Number of points that entered the training pool since the last training; they are the last n_current entries of the pool. Used by retrain_mode="replay_buffer".
         """
         train_X = self.training_X
         train_y = self.training_y
@@ -1384,13 +1397,8 @@ class OFGS:
         """
         Select points for adaptive sampling.
 
-        Parameters
-        ----------
-        n_points : int
-            Number of adaptive points to return.
-        selected_opt_points : list of lists, shape (n_opt, NDIM), or None
-            Population points selected for real evaluation in this generation.
-            Used by Maximin-Distance as part of the reference set.
+        :param n_points: (int) Number of adaptive points to return.
+        :param selected_opt_points: (list of lists, shape (n_opt, NDIM), or None) Population points selected for real evaluation in this generation. Used by Maximin-Distance as part of the reference set.
         """
         if self.verbose:
             print(f"Performing {self.adap_samp_type} adaptive sampling for {n_points} points")
@@ -1745,15 +1753,10 @@ class OFGS:
 
     def set_perma_test(self, X, y):
         """
-        Insert an already evaluated permanent test set, before the first evolute call. The class then
-        neither generates nor evaluates its own test set; init_args['perma_test_size'] is ignored.
-        Used by MAEO to give all islands the same test set.
+        Inserts an already evaluated permanent test set, before the first generation. OFGS then neither generates nor evaluates its own test set and ``init_args['perma_test_size']`` is ignored. Used by MAEO to give all islands the same test set.
 
-        Parameters
-        ----------
-        X : list of lists, shape (n_test, NDIM), n_test >= 2, inside the bounds
-        y : list of lists, shape (n_test, NOUT), real fitness of X (all outputs of the fitness function,
-            original sense); NOUT is checked against the fitness function at initialization
+        :param X: (list of lists) test points, shape (n_test, NDIM) with ``n_test >= 2``, in the original variable space
+        :param y: (list of lists) real fitness of ``X``, all outputs of the fitness function, shape (n_test, NOUT)
         """
         if self.model is not None:
             raise RuntimeError("set_perma_test() must be called before the first evolute call.")
@@ -1772,19 +1775,12 @@ class OFGS:
 
     def add_real_data(self, X, y):
         """
-        Add real evaluations made elsewhere (e.g. real individuals migrating from other MAEO islands) to the
-        training pool: used at the next retraining and found by the real-value lookup. Points that already
-        have a real result here (exact match: evaluated points or permanent test set) are skipped.
-        Call between generations, after initialization.
+        Adds real evaluations made elsewhere (e.g. real individuals migrating from other MAEO islands) to the training pool: they are used at the next retraining and reused as real values. Points that already have a real result in OFGS are skipped. Call between generations, after the first one.
 
-        Parameters
-        ----------
-        X : list of lists, shape (n, NDIM), inside the bounds
-        y : list of lists, shape (n, NOUT), real fitness of X (all outputs of the fitness function, original sense)
+        :param X: (list of lists) points, shape (n, NDIM), in the original variable space
+        :param y: (list of lists) real fitness of ``X``, all outputs of the fitness function, shape (n, NOUT)
 
-        Returns
-        -------
-        n_added : int
+        :return: (int) number of points added to the training pool
         """
         if self.model is None:
             raise RuntimeError("add_real_data() needs an initialized surrogate (after the first generation).")
@@ -1816,34 +1812,12 @@ class OFGS:
 
     def evolute(self, solutions, return_real=False):
         """
-        One generation of surrogate-assisted evaluation, called by the optimization algorithm.
+        This function runs one generation of surrogate-assisted evaluation and is called by the optimization algorithm with its population. OFGS selects the points that get a real evaluation (population points and adaptive points), evaluates them with ``fit_func`` (in parallel with ``ncores``), updates the surrogate, and returns real fitness for the evaluated individuals and predictions for the rest. The first call initializes the surrogate (cold start from the population when ``separate_initialization=False``).
 
-        The class evaluates the real fitness itself: the selected points are passed to
-        self.fit_func (y = fit_func(x)), serially or in parallel (ncores). ask()/tell() split this
-        call so that the caller (e.g. MAEO) evaluates the points instead.
+        :param solutions: (list of lists) the population, shape (N, NDIM), in the original variable space
+        :param return_real: (bool) if True, also return the labels of the individuals
 
-        Generation counting: every evolute call is one surrogate generation (self.generation).
-        The first call initializes the surrogate (initial sample, permanent test set, first
-        training) and then treats the solutions passed in like any other generation. With an
-        optimizer that sends its initial population first (e.g. NSGA-III), surrogate generation 1
-        is the optimizer's initial population, so surrogate generation = optimizer generation + 1.
-
-        Parameters
-        ----------
-        solutions : list of lists, shape (N, NDIM)
-            Population to evaluate, in the original variable space.
-        return_real : bool
-            False (default): return the fitnesses only. True: also return the labels (see _update_and_mix).
-
-        Returns
-        -------
-        final_mixed_fitnesses : np.ndarray, shape (N, NOBJ)
-            Real fitness for the individuals evaluated with fit_func, surrogate
-            predictions for the rest. Original sense (not negated for mode="min").
-            Objectives only (const_args['obj_const_list']); with constraints, penalized, and the
-            reference point (nadir) for individuals breaching an elimination constraint.
-        labels : np.ndarray of int, shape (N,), only with return_real=True
-            0 = predicted, 1 = real value evaluated in this generation, 2 = real value reused.
+        :return: (np.ndarray) fitness of the population, shape (N, NOBJ), original sense; with ``return_real=True`` a tuple (fitness, labels), labels of shape (N,): 0 = surrogate prediction, 1 = real value evaluated in this generation, 2 = real value reused
         """
         if self.fit_func is None:
             raise ValueError("evolute() needs fit_func; with fit_func=None use ask() and tell().")
@@ -1859,21 +1833,11 @@ class OFGS:
 
     def ask(self, solutions):
         """
-        First half of a generation for an external evaluator (ask/tell): the caller evaluates the returned
-        points with the fitness function and passes the results to tell(). Requires
-        init_args['separate_initialization']=False.
+        First half of a generation for an external evaluator (ask/tell, e.g. MAEO): returns the points that need a real evaluation. The caller evaluates them with the fitness function and passes the results to ``tell``. Requires ``init_args={'separate_initialization': False}``.
 
-        Parameters
-        ----------
-        solutions : list of lists, shape (N, NDIM)
-            Population of the optimizer, in the original variable space.
+        :param solutions: (list of lists) the population of the optimizer, shape (N, NDIM), in the original variable space
 
-        Returns
-        -------
-        points_to_evaluate : list of lists, shape (n_eval, NDIM)
-            First call: the unique points of the first population (initial training set), then the
-            permanent test set unless inserted with set_perma_test(). Later calls: selected population
-            points first, then adaptive points.
+        :return: (list of lists) points to evaluate: at the first call the unique points of the population (initial training set), followed by the permanent test set unless it was inserted with ``set_perma_test``; later the selected population points followed by the adaptive points
         """
         if self.model is None and self.separate_initialization:
             raise ValueError("ask()/tell() requires init_args['separate_initialization']=False")
@@ -1881,19 +1845,12 @@ class OFGS:
 
     def tell(self, real_fitnesses, return_real=False):
         """
-        Second half of a generation for an external evaluator: real fitnesses of the points returned by
-        the last ask(), in the same order.
+        Second half of a generation for an external evaluator: receives the real fitness of the points returned by the last ``ask``, in the same order, and returns the fitness of the population as ``evolute`` does.
 
-        Parameters
-        ----------
-        real_fitnesses : list of lists (or array), shape (n_eval, NOUT)
-            All outputs of the fitness function, original sense.
-        return_real : bool
-            As in evolute().
+        :param real_fitnesses: (list of lists or np.ndarray) all outputs of the fitness function for the asked points, shape (n_eval, NOUT)
+        :param return_real: (bool) if True, also return the labels of the individuals
 
-        Returns
-        -------
-        As evolute(): final_mixed_fitnesses (N, NOBJ), and labels (N,) with return_real=True.
+        :return: (np.ndarray) fitness of the population, shape (N, NOBJ); with ``return_real=True`` a tuple (fitness, labels) (see ``evolute``)
         """
         real_fitnesses = self._as_fitness(real_fitnesses)
         if self._pending_init is not None:
@@ -1912,14 +1869,9 @@ class OFGS:
         external=True (ask): at the first call the initialization points are returned instead of being
         evaluated here.
 
-        Parameters
-        ----------
-        solutions : list of lists, shape (N, NDIM)
+        :param solutions: (list of lists, shape (N, NDIM))
 
-        Returns
-        -------
-        points_to_evaluate : list of lists, shape (n_opt + n_adapt, NDIM)
-            Selected population points first (n_opt), then adaptive points (n_adapt).
+        :return: points_to_evaluate (list of lists, shape (n_opt + n_adapt, NDIM)) Selected population points first (n_opt), then adaptive points (n_adapt).
         """
         if self._generation_state is not None:
             raise RuntimeError("_update_and_mix() must be called before the next _select_points().")
@@ -2112,25 +2064,12 @@ class OFGS:
 
     def _update_and_mix(self, real_fitnesses, return_real=False):
         """
-        Second half of a generation: store the real evaluations, update the model and
-        return the mixed real/surrogate fitnesses for the population given to _select_points().
+        Second half of a generation: store the real evaluations, update the model and return the mixed real/surrogate fitnesses for the population given to _select_points().
 
-        Parameters
-        ----------
-        real_fitnesses : list of lists, shape (n_opt + n_adapt, NOUT)
-            Real fitness of the points returned by _select_points(), in the same order.
+        :param real_fitnesses: (list of lists, shape (n_opt + n_adapt, NOUT)) real fitness of the points returned by _select_points(), in the same order
+        :param return_real: (bool) True: also return the labels
 
-        return_real : bool
-            True: also return the labels.
-
-        Returns
-        -------
-        final_mixed_fitnesses : np.ndarray, shape (N, NOBJ)
-            Objectives (columns obj_idx) of the mixed real/surrogate outputs, constrained (_apply_constraints)
-        labels : np.ndarray of int, shape (N,), only with return_real=True; source of each individual's outputs
-            (before constraints): 0 = surrogate prediction, 1 = real value evaluated in this generation
-            (selected population point, or the initial population), 2 = real value reused (exact duplicate, or
-            within +-delta_conv if skip_close_evals, of an earlier or a same-generation evaluation)
+        :return: final_mixed_fitnesses (np.ndarray, shape (N, NOBJ)): objectives (columns obj_idx) of the mixed real/surrogate outputs, constrained (_apply_constraints); with return_real=True also labels (np.ndarray of int, shape (N,)), the source of each individual's outputs before constraints: 0 = surrogate prediction, 1 = real value evaluated in this generation (selected population point, or the initial population), 2 = real value reused (exact duplicate, or within +-delta_conv if skip_close_evals, of an earlier or a same-generation evaluation)
         """
         if self._generation_state is None:
             raise RuntimeError("_select_points() must be called before _update_and_mix().")
