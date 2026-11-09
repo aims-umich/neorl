@@ -4,7 +4,6 @@
 # (RBF, neural network, RBF, Gaussian process). MAEO runs all real fitness evaluations in one
 # pool (ask/tell), gives all surrogates one common permanent test set, migrates only individuals
 # with real fitness values and shares their data with the surrogate of the receiving island.
-# Small problem: runs in about half a minute and checks that MAEO with OFGS works after installation.
 #---------------------------------------------------------------------------
 import numpy as np
 from neorl import MAEO, OFGS

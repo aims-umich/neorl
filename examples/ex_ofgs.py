@@ -3,7 +3,6 @@
 # NSGA-III on DTLZ2 (3 objectives) with an OFGS surrogate: in every generation OFGS evaluates
 # only a share of the population with the real fitness function and predicts the rest with a
 # neural network. The share starts at r_start and decreases as the surrogate becomes accurate.
-# Small problem: runs in about half a minute and checks that OFGS works after installation.
 #---------------------------------------------------------------------------
 import numpy as np
 from neorl import NSGAIII, OFGS

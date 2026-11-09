@@ -3,7 +3,6 @@
 # Four islands (2 NSGA-II, 2 NSGA-III with different settings) on DTLZ2 with 3 objectives.
 # MAEO evaluates the points of all islands in one parallel pool (ncores) every generation;
 # between cycles, individuals migrate between islands and island sizes change.
-# Small problem: runs in a few seconds and checks that MAEO works after installation.
 #---------------------------------------------------------------------------
 import numpy as np
 from neorl import MAEO
