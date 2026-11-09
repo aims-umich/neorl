@@ -187,7 +187,7 @@ setup(
         ]
     },
     license="MIT",
-    python_requires=">=3.10,<=3.13.15",
+    python_requires=">=3.10,<3.14",
     classifiers=[
         "License :: OSI Approved :: MIT License",
         "Programming Language :: Python :: 3.10",
