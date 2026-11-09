@@ -6,6 +6,7 @@ import numpy as np
 from neorl.multi.nsgaII import NSGAII
 from neorl.multi.nsgaIII import NSGAIII
 from neorl.utils.seeding import set_neorl_seed
+from neorl.evolu.discrete import encode_grid_to_discrete, decode_discrete_to_grid, encode_grid_indv_to_discrete
 from neorl.multi.tools import nondominated_fronts, ind_performance_metric, hypervolume_nd, multinomial_sample, binomial_sample
 # pymoo islands are not part of v30:
 # from PyMoo_Wrappers_v2 import SPEA2Wrapper, SMSEMOAWrapper, CTAEAWrapper, AGEMOEA2Wrapper, RVEAWrapper, MOEADWrapper
@@ -85,7 +86,15 @@ class MAEO:
         self.surrogate_models = {i + 1: sm for i, sm in enumerate(surrogate_models or []) if sm is not None}
         self.perma_test = None  # {'X': (n, NDIM), 'y': (n, NOUT)} after run_joint_perma_test()
 
-        # Real values known to MAEO (from its own evaluations), keyed by tuple(x):
+        # Variable space: grid variables are encoded as integer indices 0 .. n-1 (NEORL convention, as in ES).
+        # MAEO works internally in this encoded, all-numeric space (populations, real-value records, migration)
+        # and decodes points where they reach the user (warm_start of the islands, surrogates, results).
+        self.grid_flag = any(b[0] == 'grid' for b in self.bounds.values())
+        self.enc_bounds, self.bounds_map = (encode_grid_to_discrete(self.bounds) if self.grid_flag
+                                            else (self.bounds, {}))
+        self.int_mask = [b[0] == 'int' for b in self.enc_bounds.values()]  # (NDIM,) int or grid variable
+
+        # Real values known to MAEO (from its own evaluations), keyed by tuple(encoded x):
         #   real_outputs:    all fitness outputs, (NOUT,), as returned by fit
         #   real_objectives: objectives as the islands see them, (NOBJ,), for individuals labelled real
         # An individual [x, f] is real when real_objectives[tuple(x)] == f (only real individuals migrate).
@@ -131,10 +140,21 @@ class MAEO:
     # Island populations are pairs of arrays (X, F): X shape (N, NDIM), F shape (N, NOBJ), original sense,
     # one row per individual.
 
+    def _encode(self, x):
+        """Point in the original variable space -> encoded numeric point (list of floats; grid values as indices)."""
+        if self.grid_flag:
+            x = encode_grid_indv_to_discrete(list(x), self.bounds, self.bounds_map)
+        return [float(v) for v in x]
+
+    def _decode(self, x):
+        """Encoded numeric point -> original variable space (int variables as int, grid variables as grid values)."""
+        x = [int(round(v)) if is_int else float(v) for v, is_int in zip(x, self.int_mask)]
+        return decode_discrete_to_grid(x, self.bounds, self.bounds_map) if self.grid_flag else x
+
     def _island_population(self, optimizer):
-        """Current population of an island: (X (N, NDIM), F (N, NOBJ)), original sense."""
-        X, F = optimizer.get_population()
-        return np.asarray(X), np.asarray(F, dtype=float)
+        """Current population of an island: (X (N, NDIM) encoded, F (N, NOBJ) original sense), float arrays."""
+        X, F = optimizer.get_population(encoded=True)
+        return np.asarray(X, dtype=float), np.asarray(F, dtype=float)
 
     def _real_mask(self, population):
         """Boolean array (N,): individuals of (X, F) that carry the real objective values of their x."""
@@ -143,12 +163,15 @@ class MAEO:
                         dtype=bool)
 
     def _share_real_data(self, island_id, points):
-        """Give the real outputs of points (list of x) to the island's surrogate (training pool); returns n added."""
+        """
+        Give the real outputs of points (list of encoded x) to the island's surrogate (training pool, points in the
+        original variable space); returns n added.
+        """
         sm = self.surrogate_models.get(island_id)
         keys = [tuple(x) for x in points if tuple(x) in self.real_outputs]
         if sm is None or not keys:
             return 0
-        return sm.add_real_data([list(k) for k in keys], [self.real_outputs[k] for k in keys])
+        return sm.add_real_data([self._decode(k) for k in keys], [self.real_outputs[k] for k in keys])
 
     def run_joint_perma_test(self, n):
         """
@@ -164,12 +187,12 @@ class MAEO:
             raise ValueError("run_joint_perma_test() needs at least one surrogate model (surrogate_models); "
                              "without surrogates the test set would be evaluated for nothing.")
         rng = np.random.default_rng(self.seed)
-        X = []
+        X = []  # sampled in the encoded space (grid variables uniform over their indices), stored decoded
         for _ in range(int(n)):
             x = []
-            for var_type, lo, hi in self.bounds.values():
+            for var_type, lo, hi in self.enc_bounds.values():
                 x.append(int(rng.integers(lo, hi + 1)) if var_type == 'int' else float(rng.uniform(lo, hi)))
-            X.append(x)
+            X.append(self._decode(x))
         y = self._parallel_evaluate(X, self.ncores)
         for sm in self.surrogate_models.values():
             sm.set_perma_test(X, y)
@@ -543,7 +566,7 @@ class MAEO:
         flat_points = [x for pts in per_island_real_points for x in pts]
         flat_fitness = self._parallel_evaluate(flat_points, self.ncores)  # (n, NOUT)
         for x, y in zip(flat_points, flat_fitness):
-            self.real_outputs[tuple(x)] = y
+            self.real_outputs[tuple(self._encode(x))] = y
 
         per_island_real_fitness, per_island_fitness, per_island_labels, offset = [], [], [], 0
         for opt, pts, real_pts in zip(optimizers, per_island_points, per_island_real_points):
@@ -558,7 +581,7 @@ class MAEO:
             opt.tell(fitness)
             for x, f, lab in zip(pts, fitness, labels):
                 if lab > 0:
-                    self.real_objectives[tuple(x)] = list(f)
+                    self.real_objectives[tuple(self._encode(x))] = list(f)
             per_island_real_fitness.append(real_fit)
             per_island_fitness.append(fitness)
             per_island_labels.append(labels)
@@ -730,7 +753,7 @@ class MAEO:
                     new_lambda_list, existing_island_ids
                 )
                 for opt, (X, F) in zip(self.optimizer_instances, self.populations):
-                    opt.warm_start(X.tolist(), F.tolist())
+                    opt.warm_start([self._decode(x) for x in X.tolist()], F.tolist())
 
                 if verbose:
                     total_ff_calls = [0] * num_total_islands
@@ -798,9 +821,11 @@ class MAEO:
             conv_optimizer = self.create_optimizer_instances(
                 lambda_list=[merged_lambda], existing_island_ids=[best_island_id]
             )[0]
-            conv_optimizer.warm_start(merged_population[0].tolist(), merged_population[1].tolist())
+            conv_optimizer.warm_start([self._decode(x) for x in merged_population[0].tolist()],
+                                      merged_population[1].tolist())
             # The best island's surrogate gets all real evaluations of the other islands (training pool)
-            n_shared = self._share_real_data(best_island_id, [r['solution'] for r in self.fitness_eval_history
+            n_shared = self._share_real_data(best_island_id, [self._encode(r['solution'])
+                                                              for r in self.fitness_eval_history
                                                               if r['island'] != best_island_id])
             if verbose and best_island_id in self.surrogate_models:
                 print(f"Real data points of the other islands added to the surrogate of island "
@@ -842,7 +867,7 @@ class MAEO:
         # ══════════════════════════════════════════════════════════════════
         # Final results
         # ══════════════════════════════════════════════════════════════════
-        final_solutions = np.vstack([pop[0] for pop in self.populations]).tolist()  # (N, NDIM)
+        final_solutions = [self._decode(x) for x in np.vstack([pop[0] for pop in self.populations]).tolist()]  # (N, NDIM)
         final_fitness   = np.vstack([pop[1] for pop in self.populations]).tolist()  # (N, NOBJ)
 
         metadata = {

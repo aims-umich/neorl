@@ -407,13 +407,21 @@ class NSGAII(ES):
         self._pending = self.init_pop(x0=[list(x) for x in x0], evaluate=False)
         self.tell(y0)
 
-    def get_population(self):
+    def get_population(self, encoded=False):
         """
         Current population as arrays.
 
-        :return: X (np.ndarray) shape (N, NDIM), original variable space; F (np.ndarray) shape (N, NOBJ), original sense
+        :param encoded: (bool) ``False``: X in the original variable space; with integer or grid variables an
+            object array (integer variables as int, grid variables as their grid values). ``True``: X in the
+            internal numeric space (grid variables as integer indices 0 .. n-1), float array
+        :return: X (np.ndarray) shape (N, NDIM); F (np.ndarray) shape (N, NOBJ), original sense
         """
         X, F = pop_to_arrays(self.population, self.mode)
-        if self.grid_flag:
-            X = np.array([self._decode(x) for x in X])
+        X = np.asarray(X, dtype=float)
+        if not encoded and 'int' in self.datatype:  # int or grid (grid is encoded as int)
+            rows = [self._decode([int(round(v)) if t == 'int' else v for v, t in zip(x, self.datatype)])
+                    for x in X.tolist()]
+            X = np.empty((len(rows), self.nx), dtype=object)
+            for i, row in enumerate(rows):
+                X[i, :] = row
         return X, F
