@@ -119,7 +119,7 @@ class OFGS:
     :param Ngen: (int) number of optimizer generations to be run (initial population not counted), used only for the automatic model selection
     :param model_args: (dict) surrogate model settings. Common keys: ``model_type`` (None for automatic, ``Neural-Network``, ``Radial-Basis-Functions``, or ``Gaussian-Process``), ``auto_model_threshold`` (1 expected real evaluation: RBF at or below, NN above; the default 1 always selects the NN, 8000 was the earlier RBF/NN limit), ``retrain_mode`` (``full`` or ``replay_buffer`` for NN), ``min_retrain_size`` (128 held population points before a retraining), ``local_val_perc`` (0.5, NN), ``output_transformation`` (``automatic``, ``sign_log`` or ``none``: per-output signed log ``sign(u) log10(1 + |u| / s)``, ``u = y - c``, of the objective outputs; ``automatic`` chooses ``s`` so that the transformed initial data has range / IQR closest to ``output_transform_target_iqr`` (2.0), center ``c`` per ``output_transform_center`` (``zero``, ``median`` or ``low``); ``sign_log``: ``c = 0``, ``s = 1``). Model keys: NN ``hidden_layers`` ([256, 256, 256, 256]), ``activation_func`` (``silu``), ``learning_rate`` (1e-3), ``retrain_learning_rate`` (1.25e-4), ``max_epochs`` (1000), ``batch_size_calculation`` (``auto_increase``), ``dropout_rate`` (0.0), ``input_transforms`` (per-input feature layer); RBF ``kernel`` (``cubic``), ``smoothing`` (0.0); GP ``kernel`` (Matern, nu=1.5), ``alpha`` (1e-10), ``n_restarts_optimizer`` (10)
     :param adap_samp_args: (dict) adaptive sampling settings: ``adap_samp_type`` (``Maximin-Distance``, ``Maximin-Distance-Bests``, ``kNN-Residual-Error``, ``Expected-Improvement`` and ``Error-Maximization`` for GP, ``Dropout-Epistemic-Uncertainty`` for NN with dropout), ``opt_samp_ratio`` (0.8 of the real evaluations go to population points, the rest to adaptive points), ``N_candidates`` (None: ``clip(max(1500*NDIM, 200*n_adapt), 5000, 50000)`` Sobol candidates)
-    :param metric_args: (dict) real-evaluation ratio and trust rule: ``r_start`` (0.5), ``r_end`` (0.05), ``R2_start`` (0.75), ``R2_end`` (0.9999), ``local_metric`` (``R2`` or ``spearman``), ``local_metric_floor`` (``perma_test`` or ``cumulative_data``: reference spread of the local R² floor), ``trust_rule`` (``min_metric``, ``average``, or ``local``), ``trust_update`` (``two_way`` or ``one_way``), ``delta_conv`` (0.001), ``gen_conv`` (10) (See **Notes** below)
+    :param metric_args: (dict) real-evaluation ratio and trust rule: ``r_start`` (0.5), ``r_end`` (0.05), ``R2_start`` (0.75), ``R2_end`` (0.9999), ``local_metric`` (``R2`` or ``spearman``), ``local_metric_floor`` (``cumulative_data`` (default) or ``perma_test``: reference spread of the local R² floor), ``trust_rule`` (``min_metric``, ``average``, or ``local``), ``trust_update`` (``two_way`` or ``one_way``), ``delta_conv`` (0.001), ``gen_conv`` (10) (See **Notes** below)
 
     *OFGS Auxiliary Parameters*
 
@@ -213,12 +213,12 @@ class OFGS:
         #                       scale).
         #   local_metric_floor  floor of the local R² denominator (local_metric='R2'), in transformed units z:
         #                       'perma_test': sigma_tol_j = delta_conv * std of output j over the permanent test
-        #                                     set (fixed for the run; default)
+        #                                     set (fixed for the run)
         #                       'cumulative_data': sigma_tol_j = CUMULATIVE_FLOOR_FACTOR (50) * delta_conv * std
         #                                     of output j over all real evaluations stored so far (training pool,
         #                                     held, validation and permanent test points), recomputed at every
         #                                     retraining; follows the fitness range the run has covered, so errors
-        #                                     below that fraction of it stop counting once the population converges
+        #                                     below that fraction of it stop counting once the population converges (default)
         #                       Global quality is always R² on the permanent test set.
         #   trust_rule          which quality value R the trust rule maps to r (R2_start / R2_end anchors):
         #                       'min_metric': R = min(local, global) (default)
@@ -236,7 +236,7 @@ class OFGS:
         self.metric_args = self._merge_args("metric_args", metric_args, {
             # r_end 0.05 and R2_end 0.9999 (user decision 2026-10-25; SurrogateModel_v12: 0.1 and 0.999)
             'r_start': 0.5, 'r_end': 0.05, 'R2_start': 0.75, 'R2_end': 0.999, 'delta_conv': 0.001, 'gen_conv': 10,
-            'local_metric': 'R2', 'local_metric_floor': 'perma_test', 'trust_rule': 'min_metric',
+            'local_metric': 'R2', 'local_metric_floor': 'cumulative_data', 'trust_rule': 'min_metric',
             'trust_update': 'two_way'})
         self.r_start = self.metric_args['r_start']
         self.r_end = self.metric_args['r_end']
