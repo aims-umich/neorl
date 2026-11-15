@@ -3,7 +3,9 @@ from scipy.stats import qmc
 from scipy.interpolate import RBFInterpolator
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import Matern
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import StandardScaler, PolynomialFeatures
+from sklearn.linear_model import Ridge
+from sklearn.model_selection import KFold
 from sklearn.neighbors import NearestNeighbors
 from sklearn.metrics import r2_score
 from scipy.spatial import cKDTree
@@ -39,9 +41,12 @@ class PerInputTransform(tf.keras.layers.Layer):
     TYPES = ("identity", "warp", "sigmoid", "gaussian")
 
     def __init__(self, transforms, min_width=0.002, log_limit=5.0, margin=0.25, sigmoid_width=0.25,
-                 gaussian_width=0.5, **kwargs):
+                 gaussian_width=0.5, periodic=(), **kwargs):
         super().__init__(**kwargs)
         self.transforms = [t for t in self.TYPES if t in transforms]
+        # periodic: [(input index, k), ...] fixed sinusoidal features sin(2 pi k x_i), cos(2 pi k x_i), appended after
+        # the NDIM x T features in this order (pair by pair, sin then cos; OFGS periodic_args)
+        self.periodic = [(int(i), float(k)) for i, k in periodic]
         self.min_width, self.log_limit, self.margin = float(min_width), float(log_limit), float(margin)
         self.sigmoid_width, self.gaussian_width = float(sigmoid_width), float(gaussian_width)
 
@@ -93,7 +98,13 @@ class PerInputTransform(tf.keras.layers.Layer):
             elif t == "gaussian":
                 feats.append(tf.exp(-tf.square((x - p["mu"]) / p["s"])))
         z = tf.stack(feats, axis=2)  # (batch, NDIM, T)
-        return tf.reshape(2.0 * z - 1.0, (-1, x.shape[-1] * len(self.transforms)))
+        out = tf.reshape(2.0 * z - 1.0, (-1, x.shape[-1] * len(self.transforms)))
+        if not self.periodic:
+            return out
+        ang = 2.0 * np.pi * tf.gather(x, [i for i, _ in self.periodic], axis=1) * tf.constant(
+            [k for _, k in self.periodic], dtype=x.dtype)  # (batch, P)
+        per = tf.reshape(tf.stack([tf.sin(ang), tf.cos(ang)], axis=2), (-1, 2 * len(self.periodic)))  # (batch, 2P)
+        return tf.concat([out, per], axis=1)
 
 
 class OFGS:
@@ -106,15 +117,16 @@ class OFGS:
     :param mode: (str) problem type, either ``min`` for minimization problem or ``max`` for maximization
     :param bounds: (dict) input parameter type and lower/upper bounds in dictionary form. Example: ``bounds={'x1': ['int', 1, 4], 'x2': ['float', 0.1, 0.8], 'x3': ['grid', ('blue', 'red')]}``
     :param Ngen: (int) number of optimizer generations to be run (initial population not counted), used only for the automatic model selection
-    :param model_args: (dict) surrogate model settings. Common keys: ``model_type`` (None for automatic, ``Neural-Network``, ``Radial-Basis-Functions``, or ``Gaussian-Process``), ``auto_model_threshold`` (8000 expected real evaluations: RBF below, NN above), ``retrain_mode`` (``full`` or ``replay_buffer`` for NN), ``min_retrain_size`` (128 held population points before a retraining), ``local_val_perc`` (0.5, NN). Model keys: NN ``hidden_layers`` ([256, 256, 256, 256]), ``activation_func`` (``silu``), ``learning_rate`` (1e-3), ``retrain_learning_rate`` (1.25e-4), ``max_epochs`` (1000), ``batch_size_calculation`` (``auto_increase``), ``dropout_rate`` (0.0), ``input_transforms`` (per-input feature layer); RBF ``kernel`` (``cubic``), ``smoothing`` (0.0); GP ``kernel`` (Matern, nu=1.5), ``alpha`` (1e-10), ``n_restarts_optimizer`` (10)
+    :param model_args: (dict) surrogate model settings. Common keys: ``model_type`` (None for automatic, ``Neural-Network``, ``Radial-Basis-Functions``, or ``Gaussian-Process``), ``auto_model_threshold`` (1 expected real evaluation: RBF at or below, NN above; the default 1 always selects the NN, 8000 was the earlier RBF/NN limit), ``retrain_mode`` (``full`` or ``replay_buffer`` for NN), ``min_retrain_size`` (128 held population points before a retraining), ``local_val_perc`` (0.5, NN), ``output_transformation`` (``automatic``, ``sign_log`` or ``none``: per-output signed log ``sign(u) log10(1 + |u| / s)``, ``u = y - c``, of the objective outputs; ``automatic`` chooses ``s`` so that the transformed initial data has range / IQR closest to ``output_transform_target_iqr`` (2.0), center ``c`` per ``output_transform_center`` (``zero``, ``median`` or ``low``); ``sign_log``: ``c = 0``, ``s = 1``). Model keys: NN ``hidden_layers`` ([256, 256, 256, 256]), ``activation_func`` (``silu``), ``learning_rate`` (1e-3), ``retrain_learning_rate`` (1.25e-4), ``max_epochs`` (1000), ``batch_size_calculation`` (``auto_increase``), ``dropout_rate`` (0.0), ``input_transforms`` (per-input feature layer); RBF ``kernel`` (``cubic``), ``smoothing`` (0.0); GP ``kernel`` (Matern, nu=1.5), ``alpha`` (1e-10), ``n_restarts_optimizer`` (10)
     :param adap_samp_args: (dict) adaptive sampling settings: ``adap_samp_type`` (``Maximin-Distance``, ``Maximin-Distance-Bests``, ``kNN-Residual-Error``, ``Expected-Improvement`` and ``Error-Maximization`` for GP, ``Dropout-Epistemic-Uncertainty`` for NN with dropout), ``opt_samp_ratio`` (0.8 of the real evaluations go to population points, the rest to adaptive points), ``N_candidates`` (None: ``clip(max(1500*NDIM, 200*n_adapt), 5000, 50000)`` Sobol candidates)
-    :param metric_args: (dict) real-evaluation ratio and trust rule: ``r_start`` (0.5), ``r_end`` (0.05), ``R2_start`` (0.75), ``R2_end`` (0.9999), ``local_metric`` (``R2`` or ``spearman``), ``trust_rule`` (``min_metric``, ``average``, or ``local``), ``trust_update`` (``two_way`` or ``one_way``), ``delta_conv`` (0.001), ``gen_conv`` (10) (See **Notes** below)
+    :param metric_args: (dict) real-evaluation ratio and trust rule: ``r_start`` (0.5), ``r_end`` (0.05), ``R2_start`` (0.75), ``R2_end`` (0.9999), ``local_metric`` (``R2`` or ``spearman``), ``local_metric_floor`` (``perma_test`` or ``cumulative_data``: reference spread of the local R² floor), ``trust_rule`` (``min_metric``, ``average``, or ``local``), ``trust_update`` (``two_way`` or ``one_way``), ``delta_conv`` (0.001), ``gen_conv`` (10) (See **Notes** below)
 
     *OFGS Auxiliary Parameters*
 
     :param init_args: (dict) initialization settings: ``separate_initialization`` (True: OFGS evaluates its own initial sample of ``init_samp_size`` (400) points designed with ``init_samp`` (``Sobol`` or ``Latin-Hypercube``); False: the first population is evaluated completely and becomes the initial training set), ``perma_test_size`` (200 points of the permanent test set for the global accuracy)
     :param fit_eval_args: (dict) choice of the population points that get a real evaluation: ``real_eval_type`` (``gaussian``: random by rank with Gaussian weights of width ``gauss_k`` (5.0); ``best``: the top-ranked points), ``skip_close_evals`` (False; True also reuses real results within ``delta_conv`` of an evaluated point)
-    :param const_args: (dict) constraint handling (None: every output is an objective): ``obj_const_list`` (``obj`` or ``not_obj`` per output), ``const_limits`` (``{'y<k>': [lower, upper]}``), ``const_eliminate`` (constraints whose breach eliminates an individual), ``const_penalty`` (``{'y<k>': penalty function}``)
+    :param periodic_args: (dict) periodogram-driven sinusoidal input features (Neural-Network with ``input_transforms``): ``periodic_features`` (True), ``periodic_max_per_input`` (2 sin/cos pairs per input), ``periodic_confidence`` (0.95), ``periodic_k_min`` (4), ``periodic_k_max`` (32 periods over the bounds), ``periodic_n_permutations`` (100), ``periodic_persistence`` (2 consecutive detections), ``periodic_gate`` (True), ``periodic_second_stage`` (True)
+    :param const_args: (dict) constraint handling (None: every output is an objective): ``obj_const_list`` (``obj`` or ``not_obj`` per output), ``const_limits`` (``{'y<k>': [lower, upper]}``), ``const_eliminate`` (constraints whose breach eliminates an individual), ``const_penalty`` (``['y<k>', ...]`` penalty constraints), ``penalty_type`` (``lin_quad`` (default), ``lin`` or ``quad``: penalty ``S_j (10 r + 100 r^2)``, ``S_j (10 r)`` or ``S_j (100 r^2)`` added to every objective j, r = violation / scale of the constraint), ``penalty_scales`` (None or one scale per penalty constraint; None: the breached limit's absolute value, or the median absolute output over the initial data when that limit is 0), ``output_transform_constraints`` (True: constraint outputs get the same output transformation as the objectives; False: they stay untransformed)
 
     *OFGS Misc. Parameters*
 
@@ -130,14 +142,34 @@ class OFGS:
     NN_ONLY_ADAP_TYPES = ["Dropout-Epistemic-Uncertainty"]  # need MC dropout (model_args['dropout_rate'] > 0)
     BATCH_SIZE_CALCULATIONS = ["constant", "auto_increase"]  # NN model_args['batch_size_calculation']
     # model_args keys that apply to every model type (defaults)
-    MODEL_COMMON = {'model_type': None, 'auto_model_threshold': 8000, 'retrain_mode': 'full',
-                    'min_retrain_size': 128, 'local_val_perc': 0.5}
+    MODEL_COMMON = {'model_type': None, 'auto_model_threshold': 1, 'retrain_mode': 'full',
+                    'min_retrain_size': 128, 'local_val_perc': 0.5,
+                    'output_transformation': 'automatic', 'output_transform_target_iqr': 2.0,
+                    'output_transform_center': 'zero'}
+    OUTPUT_TRANSFORMATIONS = ["automatic", "sign_log", "none"]  # model_args['output_transformation']
+    OUTPUT_TRANSFORM_CENTERS = ["zero", "median", "low"]  # model_args['output_transform_center']
+    OUTPUT_SCALE_FLOOR = 1e-12  # s_j >= OUTPUT_SCALE_FLOOR x max |y_j - c_j| over the initial data
+    LOW_CENTER_MARGIN = 0.05    # output_transform_center='low': c_j = min y_j - LOW_CENTER_MARGIN x IQR(y_j)
+    PENALTY_TYPES = ["lin_quad", "lin", "quad"]  # const_args['penalty_type']
+    PENALTY_LINEAR, PENALTY_QUADRATIC = 10.0, 100.0  # P(r) = PENALTY_LINEAR r + PENALTY_QUADRATIC r^2 (lin_quad)
+    PENALTY_FLOOR = 1e-10  # smallest d_k and S_j
+    LOCAL_FLOOR_TYPES = ["perma_test", "cumulative_data"]  # metric_args['local_metric_floor']
+    CUMULATIVE_FLOOR_FACTOR = 50.0  # local_metric_floor='cumulative_data': sigma_tol = 50 x delta_conv x std
     # adap_samp_args keys that apply to every sampling type (defaults)
     ADAP_COMMON = {'adap_samp_type': 'Maximin-Distance', 'opt_samp_ratio': 0.8}
+    PERIODIC_DEFAULTS = {'periodic_features': True, 'periodic_max_per_input': 2, 'periodic_confidence': 0.95,
+                         'periodic_k_min': 4.0, 'periodic_k_max': 32.0, 'periodic_n_permutations': 100,
+                         'periodic_persistence': 2, 'periodic_gate': True, 'periodic_second_stage': True}
+    PERIODIC_K_STEP = 0.25        # k grid step of the periodogram (peak then refined in steps of 0.01)
+    PERIODIC_K_TOL = 0.25         # same ripple: |k - k'| <= PERIODIC_K_TOL; exclusion around an input's k: 2 x this
+    PERIODIC_MAX_POINTS = 4000    # detection data: a random sample of this many training-pool points (whole pool if
+                                  # smaller); keeps the spread of the early data once the population converges
+    PERIODIC_GATE_MIN_GAIN = 0.15  # gate: out-of-fold squared error must fall by at least this share (test of
+                                   # 2026-11-14: 3 % of the false and 68 % of the true batches of the 0.05 runs pass)
 
     def __init__(self, fit_func, mode="min", bounds=None, Ngen=None,
                  init_args=None, model_args=None, metric_args=None,
-                 adap_samp_args=None, fit_eval_args=None, const_args=None,
+                 adap_samp_args=None, fit_eval_args=None, const_args=None, periodic_args=None,
                  ncores=1, seed=None, verbose=1):
 
         # Store all parameters
@@ -175,10 +207,18 @@ class OFGS:
         #                                   value lies in [0, 1] with 1 = perfect order (scale-free; judges the
         #                                   order of the individuals, which is what selection uses)
         #                       'R2': R² with a floored total variance, SST_eff_j = max(SST_j, n * sigma_tol_j^2),
-        #                             sigma_tol_j = delta_conv * std of objective j over the permanent test set
+        #                             sigma_tol_j per local_metric_floor
         #                       Default 'R2' for single- and multi-objective problems (Spearman gives false
         #                       alarms once a population has converged: it ranks differences below any meaningful
         #                       scale).
+        #   local_metric_floor  floor of the local R² denominator (local_metric='R2'), in transformed units z:
+        #                       'perma_test': sigma_tol_j = delta_conv * std of output j over the permanent test
+        #                                     set (fixed for the run; default)
+        #                       'cumulative_data': sigma_tol_j = CUMULATIVE_FLOOR_FACTOR (50) * delta_conv * std
+        #                                     of output j over all real evaluations stored so far (training pool,
+        #                                     held, validation and permanent test points), recomputed at every
+        #                                     retraining; follows the fitness range the run has covered, so errors
+        #                                     below that fraction of it stop counting once the population converges
         #                       Global quality is always R² on the permanent test set.
         #   trust_rule          which quality value R the trust rule maps to r (R2_start / R2_end anchors):
         #                       'min_metric': R = min(local, global) (default)
@@ -195,8 +235,9 @@ class OFGS:
         #                       to 'one_way' with a warning
         self.metric_args = self._merge_args("metric_args", metric_args, {
             # r_end 0.05 and R2_end 0.9999 (user decision 2026-10-25; SurrogateModel_v12: 0.1 and 0.999)
-            'r_start': 0.5, 'r_end': 0.05, 'R2_start': 0.75, 'R2_end': 0.9999, 'delta_conv': 0.001, 'gen_conv': 10,
-            'local_metric': 'R2', 'trust_rule': 'min_metric', 'trust_update': 'two_way'})
+            'r_start': 0.5, 'r_end': 0.05, 'R2_start': 0.75, 'R2_end': 0.999, 'delta_conv': 0.001, 'gen_conv': 10,
+            'local_metric': 'R2', 'local_metric_floor': 'perma_test', 'trust_rule': 'min_metric',
+            'trust_update': 'two_way'})
         self.r_start = self.metric_args['r_start']
         self.r_end = self.metric_args['r_end']
         self.R2_start = self.metric_args['R2_start']
@@ -204,6 +245,7 @@ class OFGS:
         self.delta_conv = self.metric_args['delta_conv']
         self.gen_conv = self.metric_args['gen_conv']
         self.local_metric = self.metric_args['local_metric']
+        self.local_metric_floor = self.metric_args['local_metric_floor']
         self.trust_rule = self.metric_args['trust_rule']
         self.trust_update = self.metric_args['trust_update']
         # fit_eval_args (which individuals get a real evaluation):
@@ -230,15 +272,50 @@ class OFGS:
         #                    one gets the nadir (reference point) as its returned objectives and is not chosen for
         #                    a real evaluation, except as fallback when fewer than n_opt eligible individuals
         #                    remain (smallest sum of v_k / scaler_y std_k over the elimination constraints first)
-        #   const_penalty    {"y<k>": f}: penalty constraints (keys of const_limits, not in const_eliminate).
-        #                    f(y) receives all NOUT outputs of one individual (np.ndarray) and returns NOUT values
-        #                    >= 0, nonzero only at "obj" positions; called only when y_k breaches its limits. The
-        #                    values of all breached penalty constraints are summed and make the objectives worse
-        #                    (added for mode="min", subtracted for mode="max")
+        #   const_penalty    ["y<k>", ...]: penalty constraints (keys of const_limits, not in const_eliminate).
+        #                    Unitless violation of a breached constraint: r_k = v_k / d_k, d_k = |lower_k| or
+        #                    |upper_k| (the breached limit), or, when that limit is 0, max(median |y_k| over the
+        #                    initial training set, 1e-10); penalty_scales overrides d_k (one value per penalty
+        #                    constraint, both sides). Every objective j gets S_j * sum_k P(r_k), added for
+        #                    mode="min", subtracted for mode="max"; S_j = max(|y_j(x_mid)|, 1e-10), x_mid = the
+        #                    initial training point closest to the middle in rank (smallest sum over the inputs of
+        #                    |rank - (n - 1) / 2|). d_k, S_j and x_mid are fixed once at the initialization
+        #                    (penalty_denominators, penalty_objective_scales, penalty_mid_point).
+        #   penalty_type     P(r): "lin_quad" 10 r + 100 r^2 (default), "lin" 10 r, "quad" 100 r^2
+        #   penalty_scales   None or a list of d_k > 0, one per const_penalty key (same order)
+        #   output_transform_constraints  True (default): "not_obj" outputs get the
+        #                    output transformation of the objectives (model_args['output_transformation']); False: they stay untransformed (z = y)
         #   A const_limits key that is neither eliminating nor penalizing is only recorded (constraint_history).
         #   Constraints act on the values returned to the optimizer (real or predicted) and on the selection of
         #   real evaluations; training data, scalers and the reference point use the unconstrained real values.
         self._validate_const_args(const_args)
+        # periodic_args (Neural-Network with input_transforms only): before the first training and at every
+        # retraining, a periodogram of the smooth-model residuals (a random sample of at most PERIODIC_MAX_POINTS
+        # training-pool points, inputs scaled to [0, 1], outputs in standardized z) looks for k periods
+        # (periodic_k_min .. periodic_k_max) over an input's bounds; a (input, k) found at periodic_persistence
+        # consecutive checks, above the periodic_confidence permutation threshold and passing the gate (out-of-fold
+        # error falls by at least PERIODIC_GATE_MIN_GAIN), adds the
+        # features sin(2 pi k x_i), cos(2 pi k x_i) to the input layer (zero weights: the model is unchanged when
+        # they are added; the next training starts at learning_rate). At most periodic_max_per_input pairs per input,
+        # never removed (detect_periodic, periodic_gate_gain).
+        self.periodic_args = self._merge_args("periodic_args", periodic_args, self.PERIODIC_DEFAULTS)
+        pa = self.periodic_args
+        for key in ('periodic_features', 'periodic_gate', 'periodic_second_stage'):
+            if not isinstance(pa[key], bool):
+                raise ValueError(f"periodic_args['{key}'] must be True or False")
+        for key in ('periodic_max_per_input', 'periodic_n_permutations', 'periodic_persistence'):
+            if int(pa[key]) != pa[key] or pa[key] < 1:
+                raise ValueError(f"periodic_args['{key}'] must be an integer >= 1")
+        if not 0 < pa['periodic_confidence'] < 1:
+            raise ValueError("periodic_args['periodic_confidence'] must be between 0 and 1")
+        if not 0 < pa['periodic_k_min'] < pa['periodic_k_max']:
+            raise ValueError("periodic_args: need 0 < periodic_k_min < periodic_k_max")
+        self._periodic_given = bool(periodic_args) and 'periodic_features' in periodic_args
+        self.periodic_on = False      # set by _resolve_model_settings (needs a Neural-Network with input_transforms)
+        self.periodic_pairs = []      # [(input index, k), ...] added sinusoidal features, in order of addition
+        self._periodic_streak = {}    # input index -> (k, consecutive detections)
+        self.periodic_history = []    # one dict per added pair or rejected batch
+        self._lr_boost = False        # True: the next NN training starts at learning_rate (after a growth)
         # model_args and adap_samp_args: common keys (MODEL_COMMON, ADAP_COMMON) + keys of the model /
         # sampling type. The model type is fixed at the first evolute call (_resolve_model_settings), where the
         # type-specific defaults are filled in and checked:
@@ -247,7 +324,7 @@ class OFGS:
         #                         (N = len(solutions) at the first evolute call, n_initial = init_samp_size or N);
         #                         <= auto_model_threshold -> Radial-Basis-Functions, above -> Neural-Network.
         #                         GP is never chosen automatically (RBF trains faster with similar accuracy).
-        #   auto_model_threshold  8000 expected evaluations (RBF kernel matrix of ~512 MB)
+        #   auto_model_threshold  1: always Neural-Network (expected >= n_initial >= 1). 8000 (RBF kernel matrix of ~512 MB) was the earlier RBF/NN limit
         #   retrain_mode          "full": train on the whole training pool. "replay_buffer" (NN only): train on
         #                         the points that entered the pool since the last training + a random replay
         #                         sample from the rest of the pool of size max(len(current data), initial number
@@ -256,6 +333,21 @@ class OFGS:
         #   local_val_perc        NN only: share of the generation released from the held set that serves as
         #                         local validation for the current training (randomly chosen); the rest enters
         #                         the training pool directly, the validation part right after the training
+        #   output_transformation per-output transformation of the modeled outputs (every model type), fixed
+        #                         once on the initial data (initial training set + permanent test set, where
+        #                         the scalers are fitted): z_j = sign(u) log10(1 + |u| / s_j), u = y_j - c_j.
+        #                         "automatic": every objective output (and the constraint outputs unless
+        #                         const_args['output_transform_constraints'] is False), c_j per output_transform_center,
+        #                         s_j = the scale whose transformed initial data has range / IQR closest to
+        #                         output_transform_target_iqr (log_scale_for_target), s_j >= OUTPUT_SCALE_FLOOR x
+        #                         max |u|; "sign_log": the same outputs with c_j = 0, s_j = 1 (v12 transform);
+        #                         "none": z = y. The model learns standardized z; predictions are returned in
+        #                         original units (inverse transform), so constraints, penalties, scores and the
+        #                         optimizer see original values. Local and global R² and the error scores of
+        #                         adaptive sampling are computed in z (transformed units).
+        #   output_transform_target_iqr  2.0: target range / IQR of the transformed initial data (2 = uniform)
+        #   output_transform_center      "zero" (c_j = 0), "median" (median of y_j) or "low" (min y_j minus
+        #                                LOW_CENTER_MARGIN x IQR of y_j), over the initial data
         #   adap_samp_type        one of ADAP_TYPES (Expected-Improvement and Error-Maximization need a GP;
         #                         Dropout-Epistemic-Uncertainty needs a Neural-Network with dropout_rate > 0):
         #                         Maximin-Distance: greedy maximin (largest distance to the evaluated points);
@@ -324,6 +416,17 @@ class OFGS:
             raise ValueError("model_args['min_retrain_size'] must be an integer >= 16")
         if not 0 <= common_m['local_val_perc'] <= 1:
             raise ValueError("model_args['local_val_perc'] must be between 0 and 1")
+        if common_m['output_transformation'] not in self.OUTPUT_TRANSFORMATIONS:
+            raise ValueError(f"model_args['output_transformation'] must be one of {self.OUTPUT_TRANSFORMATIONS}. "
+                             f"Got: {common_m['output_transformation']}")
+        if not common_m['output_transform_target_iqr'] > 1:
+            raise ValueError("model_args['output_transform_target_iqr'] must be > 1 (range / IQR of any data is >= 1)")
+        if common_m['output_transform_center'] not in self.OUTPUT_TRANSFORM_CENTERS:
+            raise ValueError(f"model_args['output_transform_center'] must be one of {self.OUTPUT_TRANSFORM_CENTERS}. "
+                             f"Got: {common_m['output_transform_center']}")
+        self.output_transformation = common_m['output_transformation']
+        self.output_transform_target_iqr = float(common_m['output_transform_target_iqr'])
+        self.output_transform_center = common_m['output_transform_center']
         if self._model_args_given.get('batch_size_calculation', 'auto_increase') not in self.BATCH_SIZE_CALCULATIONS:
             raise ValueError(f"model_args['batch_size_calculation'] must be one of {self.BATCH_SIZE_CALCULATIONS}. "
                              f"Got: {self._model_args_given['batch_size_calculation']}")
@@ -380,6 +483,9 @@ class OFGS:
             raise ValueError("metric_args['delta_conv'] must be positive")
         if self.local_metric not in ['spearman', 'R2']:
             raise ValueError(f"metric_args['local_metric'] must be 'spearman' or 'R2'. Got: {self.local_metric}")
+        if self.local_metric_floor not in self.LOCAL_FLOOR_TYPES:
+            raise ValueError(f"metric_args['local_metric_floor'] must be one of {self.LOCAL_FLOOR_TYPES}. "
+                             f"Got: {self.local_metric_floor}")
         if self.trust_rule not in ['local', 'min_metric', 'average']:
             raise ValueError(f"metric_args['trust_rule'] must be 'local', 'min_metric' or 'average'. Got: {self.trust_rule}")
         if self.trust_update not in ['one_way', 'two_way']:
@@ -392,7 +498,12 @@ class OFGS:
         # Initialize class variables
         self.model = None
         self.scaler_X = None
-        self.scaler_y = None
+        self.scaler_y = None  # standard scaler of the transformed outputs z (see output_transformation)
+        self.y_scale_raw = None  # (NOUT,) standard deviation of the untransformed outputs over the initial data
+        self.output_log_mask = None  # (NOUT,) bool, True: output modeled as sign(u) log10(1 + |u| / s); _fit_scalers
+        self.output_center = None    # (NOUT,) c_j of the output transformation (0 where not transformed)
+        self.output_scale = None     # (NOUT,) s_j of the output transformation (1 where not transformed)
+        self.below_scale_history = {}  # generation -> share of the held real values with |y - c| < s (transformed outputs)
         self.NDIM = len(bounds) if bounds else None
         self.NOUT = None  # number of fitness outputs (all modeled), set at the first evaluation
         self.NOBJ = None  # number of objectives ("obj" outputs), returned to the optimizer
@@ -459,16 +570,24 @@ class OFGS:
         """
         Check const_args (see __init__) and store it in parsed form: self.obj_const_list (list or None),
         self.const_limits {k: (lower, upper)} with None -> -inf / +inf, self.const_eliminate [k],
-        self.const_penalty {k: f}; k = output index. Index range checks that need NOUT are done in
+        self.const_penalty [k], self.penalty_type, self.penalty_scales_given (None or {k: d_k});
+        k = output index. Index range checks that need NOUT are done in
         _check_outputs at the first evaluation when obj_const_list is None.
         """
         self.const_args = const_args
-        self.obj_const_list, self.const_limits, self.const_eliminate, self.const_penalty = None, {}, [], {}
+        self.obj_const_list, self.const_limits, self.const_eliminate, self.const_penalty = None, {}, [], []
+        self.penalty_type, self.penalty_scales_given = "lin_quad", None
+        self.output_transform_constraints = True
+        # Penalty scales, fixed at the initialization (_fit_penalty_scales)
+        self.penalty_denominators = None      # {k: (d_lower, d_upper)}
+        self.penalty_objective_scales = None  # (NOBJ,) S_j
+        self.penalty_mid_point = None         # x_mid, list (NDIM,)
         if const_args is None:
             return
         if not isinstance(const_args, dict):
             raise ValueError("const_args must be None or a dict")
-        allowed = {'obj_const_list', 'const_limits', 'const_eliminate', 'const_penalty'}
+        allowed = {'obj_const_list', 'const_limits', 'const_eliminate', 'const_penalty', 'penalty_type',
+                   'penalty_scales', 'output_transform_constraints'}
         unknown = set(const_args) - allowed
         if unknown:
             raise ValueError(f"Unknown keys in const_args: {sorted(unknown)}. Allowed keys: {sorted(allowed)}")
@@ -522,18 +641,36 @@ class OFGS:
                 raise ValueError(f"const_args['const_eliminate']: '{key}' is given twice")
             self.const_eliminate.append(k)
 
-        pen = const_args.get('const_penalty') or {}
-        if not isinstance(pen, dict):
-            raise ValueError("const_args['const_penalty'] must be None or a dict {'y<index>': function}")
-        for key, f in pen.items():
+        pen = const_args.get('const_penalty') or []
+        if not isinstance(pen, (list, tuple)):
+            raise ValueError("const_args['const_penalty'] must be None or a list of 'y<index>' keys")
+        for key in pen:
             k = index_of(key, 'const_penalty')
             if k not in self.const_limits:
                 raise ValueError(f"const_args['const_penalty']: '{key}' has no entry in const_limits")
             if k in self.const_eliminate:
                 raise ValueError(f"const_args['const_penalty']: '{key}' is also an elimination constraint")
-            if not callable(f):
-                raise ValueError(f"const_args['const_penalty']['{key}'] must be a function f(y)")
-            self.const_penalty[k] = f
+            if k in self.const_penalty:
+                raise ValueError(f"const_args['const_penalty']: '{key}' is given twice")
+            self.const_penalty.append(k)
+
+        ptype = const_args.get('penalty_type', 'lin_quad')
+        if ptype not in self.PENALTY_TYPES:
+            raise ValueError(f"const_args['penalty_type'] must be one of {self.PENALTY_TYPES}. Got: {ptype!r}")
+        self.penalty_type = ptype
+        scales = const_args.get('penalty_scales')
+        if scales is not None:
+            if not isinstance(scales, (list, tuple, np.ndarray)) or len(scales) != len(self.const_penalty):
+                raise ValueError(f"const_args['penalty_scales'] must be None or a list of {len(self.const_penalty)} "
+                                 f"values, one per const_penalty key")
+            d = np.asarray(scales, dtype=float)
+            if not np.all(np.isfinite(d)) or np.any(d <= 0):
+                raise ValueError(f"const_args['penalty_scales'] must be finite values > 0. Got: {list(scales)}")
+            self.penalty_scales_given = {k: float(v) for k, v in zip(self.const_penalty, d)}
+        otc = const_args.get('output_transform_constraints', True)
+        if not isinstance(otc, bool):
+            raise ValueError("const_args['output_transform_constraints'] must be True or False")
+        self.output_transform_constraints = otc
 
     def _check_outputs(self, n_out):
         """
@@ -552,22 +689,62 @@ class OFGS:
         self.obj_idx = np.array([k for k, t in enumerate(ocl) if t == "obj"], dtype=int)
         self.NOBJ = len(self.obj_idx)
 
-    def _penalty_vector(self, k, y):
+    def _fit_penalty_scales(self, X, y):
         """
-        Penalty of constraint k for one individual: const_penalty[k](y), y : np.ndarray (NOUT,), all outputs.
-        Checked: NOUT finite values, >= 0, zero at the non-objective positions. Returns np.ndarray (NOUT,).
+        Penalty scales, fixed once on the initial training set. X : list of lists (n, NDIM); y : (n, NOUT).
+        x_mid = point with the smallest sum over the inputs of |rank - (n - 1) / 2| (ranks per input column);
+        S_j = max(|y_j(x_mid)|, PENALTY_FLOOR) per objective; d_k per side = |limit|, or, for a limit of 0,
+        max(median |y_k|, PENALTY_FLOOR); penalty_scales (if given) replaces d_k on both sides.
         """
-        p = np.asarray(self.const_penalty[k](np.array(y, dtype=float)), dtype=float).ravel()
-        if p.shape != (self.NOUT,):
-            raise ValueError(f"const_penalty['y{k}'] must return {self.NOUT} values (one per fitness output). Got {p.size}")
-        if not np.all(np.isfinite(p)) or np.any(p < 0):
-            raise ValueError(f"const_penalty['y{k}'] must return finite values >= 0 (the class applies the sign "
-                             f"for mode='{self.mode}'). Got: {p.tolist()}")
-        not_obj = np.setdiff1d(np.arange(self.NOUT), self.obj_idx)
-        if np.any(p[not_obj] != 0):
-            raise ValueError(f"const_penalty['y{k}'] returned nonzero values at non-objective outputs "
-                             f"{['y' + str(j) for j in not_obj if p[j] != 0]}")
-        return p
+        if not self.const_penalty:
+            return
+        Xe = np.asarray(self._encode_points(X), dtype=float)                     # (n, NDIM)
+        y = np.asarray(y, dtype=float).reshape(len(Xe), -1)                      # (n, NOUT)
+        ranks = np.argsort(np.argsort(Xe, axis=0, kind="stable"), axis=0)        # (n, NDIM), 0 .. n-1 per column
+        mid = int(np.argmin(np.sum(np.abs(ranks - (len(Xe) - 1) / 2.0), axis=1)))
+        self.penalty_mid_point = list(X[mid])
+        self.penalty_objective_scales = np.maximum(np.abs(y[mid, self.obj_idx]), self.PENALTY_FLOOR)  # (NOBJ,)
+        self.penalty_denominators = {}
+        for k in self.const_penalty:
+            if self.penalty_scales_given is not None:
+                d = self.penalty_scales_given[k]
+                self.penalty_denominators[k] = (d, d)
+                continue
+            fallback = max(float(np.median(np.abs(y[:, k]))), self.PENALTY_FLOOR)
+            # unused side of a one-sided constraint (limit +-inf): 1.0, never used
+            self.penalty_denominators[k] = tuple(fallback if b == 0 else abs(b) if np.isfinite(b) else 1.0
+                                                 for b in self.const_limits[k])
+        if self.verbose:
+            print(f"Penalty ({self.penalty_type}): x_mid {self.penalty_mid_point}, objective scales "
+                  f"{self.penalty_objective_scales.tolist()}, denominators "
+                  f"{ {'y' + str(k): d for k, d in self.penalty_denominators.items()} }")
+
+    def _penalty(self, y):
+        """
+        Summed penalty term of the breached penalty constraints, y : (n, NOUT). Returns (n,):
+        sum_k P(r_k), r_k = v_k / d_k (d_k of the breached side), P per penalty_type; 0 when nothing is breached.
+        """
+        if self.penalty_denominators is None:
+            raise RuntimeError("Penalty scales are not set; they are fixed at the initialization")
+        total = np.zeros(len(y))
+        for k in self.const_penalty:
+            lo, hi = self.const_limits[k]
+            d_lo, d_hi = self.penalty_denominators[k]
+            yk = y[:, k]
+            r = np.where(yk < lo, (lo - yk) / d_lo, np.where(yk > hi, (yk - hi) / d_hi, 0.0))  # (n,)
+            if self.penalty_type in ("lin_quad", "lin"):
+                total += self.PENALTY_LINEAR * r
+            if self.penalty_type in ("lin_quad", "quad"):
+                total += self.PENALTY_QUADRATIC * r ** 2
+        return total
+
+    def constrained_objectives(self, y):
+        """
+        Objectives with the constraint handling of this run applied (penalties; eliminated individuals at the
+        reference point), y : array-like (n, NOUT) of fitness outputs. Returns np.ndarray (n, NOBJ). Available
+        after the initialization; e.g. to give a standalone optimizer exactly the same penalties.
+        """
+        return self._apply_constraints(np.asarray(y, dtype=float))[0]
 
     def _violations(self, y):
         """
@@ -581,7 +758,7 @@ class OFGS:
         """
         Constrained objectives of a population; y : array (n, NOUT), all outputs (real or predicted).
 
-        :return: (tuple) (obj, eliminated, elim_violation, feasible): obj (np.ndarray (n, NOBJ)) objectives (columns obj_idx) with the summed penalties of the breached penalty constraints (added for mode="min", subtracted for "max"), individuals breaching an elimination constraint get the reference point (nadir) instead; eliminated (np.ndarray (n,) bool) breaches at least one elimination constraint; elim_violation (np.ndarray (n,)) sum over the elimination constraints of v_k / scaler_y std_k; feasible (np.ndarray (n,) bool) breaches no constraint of const_limits
+        :return: (tuple) (obj, eliminated, elim_violation, feasible): obj (np.ndarray (n, NOBJ)) objectives (columns obj_idx) with the penalty S_j * sum_k P(r_k) of the breached penalty constraints (added for mode="min", subtracted for "max"), individuals breaching an elimination constraint get the reference point (nadir) instead; eliminated (np.ndarray (n,) bool) breaches at least one elimination constraint; elim_violation (np.ndarray (n,)) sum over the elimination constraints of v_k / scaler_y std_k; feasible (np.ndarray (n,) bool) breaches no constraint of const_limits
         """
         y = np.asarray(y, dtype=float).reshape(-1, self.NOUT)
         n = len(y)
@@ -595,14 +772,12 @@ class OFGS:
         for v in viol.values():
             feasible &= v <= 0
         if self.const_penalty:
-            total = np.zeros((n, self.NOUT))
-            for k in self.const_penalty:
-                for i in np.flatnonzero(viol[k] > 0):
-                    total[i] += self._penalty_vector(k, y[i])
-            obj += (1.0 if self.mode == "min" else -1.0) * total[:, self.obj_idx]
+            # S_j * sum_k P(r_k) on every objective j; shape (n, NOBJ)
+            obj += ((1.0 if self.mode == "min" else -1.0) * self._penalty(y)[:, None]
+                    * self.penalty_objective_scales[None, :])
         for k in self.const_eliminate:
             eliminated |= viol[k] > 0
-            elim_violation += viol[k] / self.scaler_y.scale_[k]
+            elim_violation += viol[k] / self.y_scale_raw[k]
         obj[eliminated] = np.asarray(self.reference_point, dtype=float)
         return obj, eliminated, elim_violation, feasible
 
@@ -715,6 +890,10 @@ class OFGS:
         if 'local_val_perc' in gm and model_type != "Neural-Network":
             warnings.warn(f"model_args['local_val_perc'] applies to the Neural-Network only; ignored for {model_type}")
         self._validate_model_args()
+        self.periodic_on = (self.periodic_args['periodic_features'] and model_type == "Neural-Network"
+                            and self.model_args['input_transforms'] is not None)
+        if self.periodic_args['periodic_features'] and not self.periodic_on and self._periodic_given:
+            warnings.warn("periodic_args['periodic_features'] needs a Neural-Network with input_transforms; off")
 
         # Adaptive sampling settings: common keys + defaults of the sampling type + given keys of that type
         common_a = {**self.ADAP_COMMON, **{k: v for k, v in ga.items() if k in self.ADAP_COMMON}}
@@ -1010,7 +1189,8 @@ class OFGS:
             model.add(PerInputTransform(a['input_transforms'], min_width=a['input_transform_min_width'],
                                         log_limit=a['input_transform_log_limit'], margin=a['input_transform_margin'],
                                         sigmoid_width=a['input_transform_sigmoid_width'],
-                                        gaussian_width=a['input_transform_gaussian_width'], name="input_transform"))
+                                        gaussian_width=a['input_transform_gaussian_width'],
+                                        periodic=self.periodic_pairs, name="input_transform"))
 
         # Hidden layers, each followed by Dropout when dropout_rate > 0 (masks seeded from self.rng; active only
         # when the model is called with training=True: training steps and MC dropout sampling)
@@ -1030,6 +1210,69 @@ class OFGS:
         
         return model
     
+    def _grow_network(self):
+        """
+        Rebuild the network with the current periodic_pairs and copy every weight; the first Dense kernel gets zero
+        rows for the new features, so the predictions are unchanged at the moment of growth.
+        """
+        old, new = self.model, self._create_neural_network()
+        for lo, ln in zip(old.layers, new.layers):
+            wo, wn = lo.get_weights(), ln.get_weights()
+            if wo and wo[0].shape != wn[0].shape:  # first Dense: (n_features_old, units) -> (n_features_new, units)
+                kernel = np.zeros_like(wn[0])
+                kernel[:wo[0].shape[0]] = wo[0]
+                wo = [kernel] + wo[1:]
+            ln.set_weights(wo)
+        self.model = new
+        self._lr_boost = True
+
+    def _periodic_step(self):
+        """
+        Periodogram check on a random sample of the training pool (at most PERIODIC_MAX_POINTS points; before the
+        first training and at every retraining): update the persistence streaks, gate the confirmed (input, k), add
+        them to periodic_pairs and grow the network. The pool holds every real evaluation the model trains on (held
+        points and the permanent test set excluded, so the features are not chosen on the data of the trust metrics).
+        """
+        pa = self.periodic_args
+        types = [b[0] for b in self.bounds.values()]
+        n_per = {i: sum(1 for j, _ in self.periodic_pairs if j == i) for i in range(self.NDIM)}
+        free = [i for i in range(self.NDIM) if types[i] == 'float' and n_per[i] < pa['periodic_max_per_input']]
+        if not self.periodic_on or not free or len(self.training_X) < 50:
+            return
+        n_pool = len(self.training_X)
+        idx = np.sort(self.rng.choice(n_pool, size=min(n_pool, self.PERIODIC_MAX_POINTS), replace=False))  # (n,)
+        X = np.asarray(self.training_X, dtype=float)[idx]
+        Xu = self._nn_inputs(X)  # (n, NDIM) in [0, 1]
+        Z = self.scaler_y.transform(self._to_model_units(np.asarray(self.training_y, dtype=float)[idx]))  # (n, NOUT)
+        F_ex = periodic_features(Xu, self.periodic_pairs)
+        exclude = {i: [k for j, k in self.periodic_pairs if j == i] for i in free}
+        found = detect_periodic(Xu, Z, F_ex, free, exclude, pa, self.PERIODIC_K_STEP, self.PERIODIC_K_TOL, self.rng)
+        # Persistence: consecutive detections of the same k (within PERIODIC_K_TOL)
+        streak = {}
+        for i, (k, power, thr, outs) in found.items():
+            k0, c0 = self._periodic_streak.get(i, (None, 0))
+            streak[i] = (k, c0 + 1 if k0 is not None and abs(k - k0) <= self.PERIODIC_K_TOL else 1)
+        self._periodic_streak = streak
+        confirmed = [i for i, (_, c) in streak.items() if c >= pa['periodic_persistence']]
+        if not confirmed:
+            return
+        new = [(i, found[i][0]) for i in confirmed]
+        gain = (periodic_gate_gain(Xu, Z, F_ex, periodic_features(Xu, new), self.rng)
+                if pa['periodic_gate'] else None)
+        accepted = gain is None or gain >= self.PERIODIC_GATE_MIN_GAIN
+        for i, k in new:
+            self.periodic_history.append({'generation': self.generation, 'input': i, 'slot': n_per[i] + 1, 'k': k,
+                                          'power': found[i][1], 'threshold': found[i][2], 'outputs': found[i][3],
+                                          'gate_gain': gain, 'accepted': accepted})
+            self._periodic_streak.pop(i, None)
+        if self.verbose:
+            print(f"Periodic features {'added' if accepted else 'rejected by the gate'} "
+                  f"(gain {gain}): {[(i, round(k, 3)) for i, k in new]}")
+        if accepted:
+            self.periodic_pairs.extend(new)
+            if self.model is not None:
+                self._grow_network()
+
     def _nn_inputs(self, X):
         """
         Inputs of the Neural-Network, shape (n, NDIM): standardized with scaler_X, or, with an input transformation
@@ -1059,11 +1302,54 @@ class OFGS:
         X : list of lists, shape (n, NDIM); y : list of lists, shape (n, NOUT).
         Each column (variable / objective) gets its own mean and standard deviation.
         """
+        y = np.asarray(y, dtype=float).reshape(len(y), -1)  # (n, NOUT)
+        n_out = y.shape[1]
+        is_obj = np.isin(np.arange(n_out), self.obj_idx)
+        self.output_log_mask = (np.zeros(n_out, dtype=bool) if self.output_transformation == "none"
+                                else (is_obj | self.output_transform_constraints) & (np.ptp(y, axis=0) > 0))
+        self.output_center, self.output_scale = np.zeros(n_out), np.ones(n_out)
+        if self.output_transformation == "automatic":
+            for j in np.flatnonzero(self.output_log_mask):
+                q1, q3 = np.percentile(y[:, j], [25, 75])
+                self.output_center[j] = {"zero": 0.0, "median": np.median(y[:, j]),
+                                         "low": y[:, j].min() - self.LOW_CENTER_MARGIN * (q3 - q1)}[
+                                             self.output_transform_center]
+                self.output_scale[j] = log_scale_for_target(y[:, j] - self.output_center[j],
+                                                            self.output_transform_target_iqr, self.OUTPUT_SCALE_FLOOR)
+        self.y_scale_raw = StandardScaler().fit(y).scale_  # (NOUT,), original units
         self.scaler_X = StandardScaler().fit(np.array(X))
-        self.scaler_y = StandardScaler().fit(np.array(y))
+        self.scaler_y = StandardScaler().fit(self._to_model_units(y))
         if self.verbose:
             print(f"Scalers fitted on {len(X)} initial samples "
-                  f"(y mean: {self.scaler_y.mean_}, y std: {self.scaler_y.scale_})")
+                  f"(y mean: {self.scaler_y.mean_}, y std: {self.scaler_y.scale_}); "
+                  f"output transformation ({self.output_transformation}): signed log on outputs "
+                  f"{np.flatnonzero(self.output_log_mask).tolist()}, center {self.output_center}, "
+                  f"scale {self.output_scale}")
+
+    # Largest |z| of the inverse signed log (10**300 is still finite in float64)
+    _Z_ABS_MAX = 300.0
+
+    def _to_model_units(self, y):
+        """
+        Original outputs -> transformed outputs z (before standardization): sign(u) log10(1 + |u| / s),
+        u = y - c (output_center, output_scale) on the columns of output_log_mask, unchanged elsewhere.
+        y : array-like (n, NOUT); returns np.ndarray (n, NOUT).
+        """
+        z = np.array(y, dtype=float).reshape(len(y), -1)  # copy, (n, NOUT)
+        m = self.output_log_mask
+        if m is not None and m.any():
+            u = z[:, m] - self.output_center[m]
+            z[:, m] = np.sign(u) * np.log10(1.0 + np.abs(u) / self.output_scale[m])
+        return z
+
+    def _from_model_units(self, z):
+        """Inverse of _to_model_units: z (n, NOUT) -> original outputs y (n, NOUT), y = c + sign(z) s (10**|z| - 1)"""
+        y = np.array(z, dtype=float).reshape(len(z), -1)  # copy, (n, NOUT)
+        m = self.output_log_mask
+        if m is not None and m.any():
+            zm = np.clip(y[:, m], -self._Z_ABS_MAX, self._Z_ABS_MAX)
+            y[:, m] = self.output_center[m] + np.sign(zm) * self.output_scale[m] * (10.0 ** np.abs(zm) - 1.0)
+        return y
 
     @property
     def held_X(self):
@@ -1153,7 +1439,7 @@ class OFGS:
             if self.scaler_X is None or self.scaler_y is None:
                 raise RuntimeError("Scalers are not fitted; _fit_scalers() must run on the initial sample first")
             X_scaled = self.scaler_X.transform(X)
-            y_scaled  = self.scaler_y.transform(y)
+            y_scaled  = self.scaler_y.transform(self._to_model_units(y))  # standardized z, (n_train, NOUT)
 
             if self.model_type == "Gaussian-Process":
                 self.model.fit(X_scaled, y_scaled)
@@ -1165,7 +1451,7 @@ class OFGS:
                                        ("init", (self.val_init_X, self.val_init_y))]:
                     if len(vX) > 0:
                         val_sources[name] = (self._nn_inputs(np.array(vX)),
-                                             self.scaler_y.transform(np.array(vy)))
+                                             self.scaler_y.transform(self._to_model_units(vy)))
                 self._train_neural_network(self._nn_inputs(X), y_scaled, val_sources, first_run=first_run)
             elif self.model_type == "Radial-Basis-Functions":
                 # RBF interpolation can produce a singular system when training
@@ -1293,7 +1579,8 @@ class OFGS:
         # Fresh optimizer every training period (learning rate restarts, Adam moments reset: the training data
         # change between periods); weights are kept. The first training starts at learning_rate, every
         # retraining of the warm-started model at retrain_learning_rate.
-        lr = float(p['learning_rate'] if first_run else p['retrain_learning_rate'])
+        lr = float(p['learning_rate'] if first_run or self._lr_boost else p['retrain_learning_rate'])
+        self._lr_boost = False  # learning_rate once after a growth of the input layer (_grow_network)
         optimizer = tf.keras.optimizers.get({'class_name': p['optimizer'], 'config': {'learning_rate': lr}})
         optimizer.build(self.model.trainable_variables)
         model = self.model
@@ -1352,6 +1639,7 @@ class OFGS:
 
         record = {'generation': self.generation, 'n_train': len(X_tr), 'batch_size': batch_size,
                   'input_transform_params': self._input_transform_parameters(),
+                  'periodic_pairs': [[i, k] for i, k in self.periodic_pairs],
                   'train_time_s': train_time, 'n_val': int(sum(sizes)),
                   'n_val_per_source': dict(zip(names, sizes)),
                   'epochs_run': epoch, 'best_epoch': best_epoch, 'lr_at_best': best_lr,
@@ -1367,31 +1655,43 @@ class OFGS:
             print(f"  NN training: {len(X_tr)} train, batch {batch_size}, {epoch} epochs ({train_time:.1f} s), best epoch {best_epoch} (lr {best_lr:.3g}), "
                   f"val loss {start_loss:.4g} -> {best_loss:.4g} [{src_text}], lr: {lr_text}")
 
-    def _predict(self, X):
-        """Predict using surrogate model"""
+    def _predict(self, X, model_units=False):
+        """
+        Predict using surrogate model.
+
+        X : array-like (n, NDIM). Returns (y_pred, std): y_pred (n, NOUT); std GP only (shape (n, NOUT), or (n,)
+        when NOUT == 1), None for NN and RBF.
+        model_units=False: original units (inverse output transformation); the GP std of a signed-log output
+            is converted with the derivative of the inverse, dy/dz = ln(10) (s + |y - c|) (first order).
+        model_units=True: standardized transformed units (scaler_y of z), the units the model is trained in.
+        """
         X = np.array(X)
         X_scaled = self.scaler_X.transform(X)
-        
+        std_scaled = None
+
         if self.model_type == "Gaussian-Process":
-            y_pred_scaled, std = self.model.predict(X_scaled, return_std=True)
+            y_pred_scaled, std_scaled = self.model.predict(X_scaled, return_std=True)
             # sklearn returns shape (n,) for a single objective; keep (n, NOUT)
             y_pred_scaled = np.asarray(y_pred_scaled).reshape(len(X_scaled), -1)
-            y_pred = self.scaler_y.inverse_transform(y_pred_scaled)
-            # std back to original units: shape (n, NOUT) multiplies per objective, shape (n,) only when NOUT == 1
-            std = std * self.scaler_y.scale_ if std.ndim == 2 else std * self.scaler_y.scale_[0]
-            return y_pred, std
         elif self.model_type == "Neural-Network":
-            y_pred_scaled = self.model.predict(self._nn_inputs(X), verbose=0)
-            y_pred = self.scaler_y.inverse_transform(y_pred_scaled)
-            return y_pred, None
+            y_pred_scaled = np.asarray(self.model.predict(self._nn_inputs(X), verbose=0))
         elif self.model_type == "Radial-Basis-Functions":
-            # Predict using each RBF model
+            # Predict using each RBF model (no uncertainty estimate)
             y_pred_scaled = np.zeros((X_scaled.shape[0], self.NOUT))
             for obj in range(self.NOUT):
                 y_pred_scaled[:, obj] = self.model[obj](X_scaled)
-            
-            y_pred = self.scaler_y.inverse_transform(y_pred_scaled)
-            return y_pred, None  # RBF doesn't provide uncertainty estimates
+        if model_units:
+            return y_pred_scaled, std_scaled
+
+        y_pred = self._from_model_units(self.scaler_y.inverse_transform(y_pred_scaled))  # (n, NOUT)
+        if std_scaled is None:
+            return y_pred, None
+        # std to original units: shape (n, NOUT) per output, shape (n,) only when NOUT == 1
+        scale = self.scaler_y.scale_ if std_scaled.ndim == 2 else self.scaler_y.scale_[0]
+        dy_dz = np.where(self.output_log_mask, np.log(10.0) * (self.output_scale + np.abs(y_pred - self.output_center)),
+                         1.0)  # (n, NOUT)
+        std = std_scaled * scale * (dy_dz if std_scaled.ndim == 2 else dy_dz[:, 0])
+        return y_pred, std
     
     def _adaptive_sampling(self, n_points, selected_opt_points=None):
         """
@@ -1507,11 +1807,10 @@ class OFGS:
         if self.model_type != "Gaussian-Process":
             raise ValueError("Error maximization sampling can only be used with Gaussian-Process")
 
-        pred_mean, pred_std = self._predict(candidates)
-        
+        # Standardized transformed units (scaler_y), so outputs with different ranges weigh equally in the mean
+        _, pred_std = self._predict(candidates, model_units=True)
+
         if pred_std is not None:
-            # Standardized units (scaler_y), so outputs with different ranges weigh equally in the mean
-            pred_std = pred_std / (self.scaler_y.scale_ if pred_std.ndim == 2 else self.scaler_y.scale_[0])
             # Use prediction uncertainty for GP
             if pred_std.ndim == 2:
                 # Multi-objective case - average uncertainty across objectives
@@ -1625,12 +1924,11 @@ class OFGS:
             return self._error_maximization_sampling(candidates, n_points)
         
         # Get predictions and calculate residuals for training data
-        training_pred, training_std = self._predict(self.training_X)
-        training_actual = np.array(self.training_y)
-        
-        # Calculate residuals (absolute errors for each output), standardized (scaler_y) so outputs with
-        # different ranges weigh equally
-        residuals = np.abs(training_actual - training_pred) / self.scaler_y.scale_
+        # Residuals (absolute errors for each output) in standardized transformed units (scaler_y), so
+        # outputs with different ranges weigh equally; shape (n_train, NOUT)
+        training_pred, _ = self._predict(self.training_X, model_units=True)
+        training_actual = self.scaler_y.transform(self._to_model_units(self.training_y))
+        residuals = np.abs(training_actual - training_pred)
         # Use mean absolute error across objectives as residual score
         residual_scores = np.mean(residuals, axis=1)
         
@@ -1645,9 +1943,7 @@ class OFGS:
         candidates_array = np.array(candidates)
         
         # Get predictions for candidates
-        candidate_pred, candidate_std = self._predict(candidates)
-        if candidate_std is not None:  # standardized units, as the residuals
-            candidate_std = candidate_std / (self.scaler_y.scale_ if candidate_std.ndim == 2 else self.scaler_y.scale_[0])
+        _, candidate_std = self._predict(candidates, model_units=True)  # standardized transformed units, as the residuals
         
         # k nearest training neighbors of all candidates in one call; shapes (n_candidates, k)
         all_distances, all_neighbor_indices = knn.kneighbors(candidates_array)
@@ -2200,13 +2496,15 @@ class OFGS:
         """
         Local surrogate quality per objective on the held points (higher is better, 1 = perfect).
 
-        y_true, y_pred : array-like, shape (n, NOUT), original units.
+        y_true, y_pred : array-like, shape (n, NOUT), transformed units z (_to_model_units).
         local_metric 'spearman': (rho + 1) / 2, rho = Spearman rank correlation between real and predicted
             values, in [0, 1] with 1 = perfect order, 0.5 = no order information (also when either side is
             constant), 0 = reversed order.
-        local_metric 'R2': R² with floored total variance: sigma_tol_j = delta_conv * sd_j, sd_j = standard
-            deviation of objective j over the permanent test set (fixed for the run);
-            SST_eff_j = max(SST_j, n * sigma_tol_j**2); R²_j = 1 - SSE_j / SST_eff_j.
+        local_metric 'R2': R² with floored total variance, SST_eff_j = max(SST_j, n * sigma_tol_j**2),
+            R²_j = 1 - SSE_j / SST_eff_j; sigma_tol_j (z units) per local_metric_floor:
+            'perma_test': delta_conv * std of output j over the permanent test set (fixed for the run);
+            'cumulative_data': CUMULATIVE_FLOOR_FACTOR * delta_conv * std of output j over all real evaluations
+            stored so far (_all_evaluated() + permanent test set), recomputed at every call.
         Returns np.ndarray (NOUT,).
         """
         y_true = np.asarray(y_true, dtype=float).reshape(len(y_true), -1)  # (n, NOUT)
@@ -2222,8 +2520,13 @@ class OFGS:
         n = y_true.shape[0]
         sse = np.sum((y_true - y_pred) ** 2, axis=0)                   # (NOUT,)
         sst = np.sum((y_true - y_true.mean(axis=0)) ** 2, axis=0)      # (NOUT,)
-        sd_test = np.std(np.asarray(self.perma_test_fitness, dtype=float), axis=0)  # (NOUT,)
-        sst_eff = np.maximum(sst, n * (self.delta_conv * sd_test) ** 2)
+        if self.local_metric_floor == 'cumulative_data':
+            _, y_all = self._all_evaluated()
+            y_ref = np.asarray(list(y_all) + list(self.perma_test_fitness), dtype=float)  # (n_all, NOUT)
+            sigma_tol = self.CUMULATIVE_FLOOR_FACTOR * self.delta_conv * np.std(self._to_model_units(y_ref), axis=0)
+        else:  # 'perma_test'
+            sigma_tol = self.delta_conv * np.std(self._to_model_units(self.perma_test_fitness), axis=0)  # (NOUT,), z
+        sst_eff = np.maximum(sst, n * sigma_tol ** 2)
         if np.any(sst_eff == 0):
             return r2_score(y_true, y_pred, multioutput='raw_values')
         return 1.0 - sse / sst_eff
@@ -2248,10 +2551,12 @@ class OFGS:
         """
         # 1. Errors of the current model, before retraining
         held_X, held_y = self.held_X, self.held_y
+        # Both in transformed units z (output_transformation; z = y for untransformed outputs)
         local_pred, _ = self._predict(held_X)
-        local_r2 = self._local_quality(held_y, local_pred)  # (NOUT,), Spearman rho or floored R²
+        local_r2 = self._local_quality(self._to_model_units(held_y),
+                                       self._to_model_units(local_pred))  # (NOUT,), Spearman rho or floored R²
         global_pred, _ = self._predict(self.perma_test_set)
-        global_r2 = r2_score(np.array(self.perma_test_fitness, dtype=float), global_pred,
+        global_r2 = r2_score(self._to_model_units(self.perma_test_fitness), self._to_model_units(global_pred),
                              multioutput='raw_values')  # (NOUT,)
 
         # Error history: [generation, n_points, min R² over objectives, [R² per objective]]
@@ -2265,6 +2570,16 @@ class OFGS:
             print(f"Retraining event: local {self.local_metric} ({len(held_X)} held pts): {fmt(local_r2)} | "
                   f"global ({len(self.perma_test_set)} pts): {fmt(global_r2)}")
         self._update_trust_ratio(local_r2, global_r2)
+        # Diagnostic: held real values in the linear part of the output transformation (|y - c| < s)
+        m = self.output_log_mask
+        if m.any():
+            share = float(np.mean(np.abs(np.asarray(held_y, dtype=float)[:, m] - self.output_center[m])
+                                  < self.output_scale[m]))
+            self.below_scale_history[self.generation] = share
+            if share > 0.5 and not getattr(self, '_below_scale_warned', False):
+                warnings.warn(f"{share:.0%} of the held real values lie below the output-transformation scale "
+                              f"(|y - c| < s: linear part, no decade resolution); generation {self.generation}")
+                self._below_scale_warned = True
 
         nn = self.model_type == "Neural-Network"
         # 2. Oldest held generation leaves the held set
@@ -2297,7 +2612,8 @@ class OFGS:
                   f"held {event['n_held_after']}, validation local/adapt/init "
                   f"{event['n_val_local']}/{event['n_val_adapt']}/{event['n_val_init']}")
 
-        # 4. Retrain
+        # 4. Retrain (periodic check first: may add sinusoidal input features, network grown with zero weights)
+        self._periodic_step()
         self._train_model(n_current=n_current)
         self._pool_size_at_last_training = len(self.training_X)
 
@@ -2393,10 +2709,8 @@ class OFGS:
         worst = np.max(init_y, axis=0) if self.mode == "min" else np.min(init_y, axis=0)
         self.reference_point = worst.tolist()
 
-        # Penalty functions: one trial call per penalty constraint on the first initial point, so that a wrong
-        # return format stops the run here
-        for k in self.const_penalty:
-            self._penalty_vector(k, initial_fitnesses[0])
+        # Penalty scales (x_mid, S_j, d_k), fixed for the whole run, from the initial training set
+        self._fit_penalty_scales(initial_samples, initial_fitnesses)
 
         # NN: split off a fixed share of the initial training set as validation (never trained on).
         # GP/RBF: the whole initial training set is training data.
@@ -2412,7 +2726,8 @@ class OFGS:
             self.training_X = [list(x) for x in initial_samples]
             self.training_y = [list(y) for y in initial_fitnesses]
 
-        # Create and train initial model
+        # Create and train initial model (periodic check first: features confirmed already here enter the new model)
+        self._periodic_step()
         self._create_model()
         self._train_model(first_run=True)
         self._pool_size_at_last_training = len(self.training_X)
@@ -2464,7 +2779,7 @@ class OFGS:
             writer.writerow(['generation', 'n_train', 'batch_size', 'train_time_s', 'n_val'] + [f'n_val_{k}' for k in sources]
                             + ['epochs_run', 'best_epoch', 'lr_at_best', 'epoch0_won', 'val_loss_start', 'val_loss_best']
                             + [f'val_loss_start_{k}' for k in sources] + [f'val_loss_best_{k}' for k in sources]
-                            + ['lr_log', 'input_transform_params'])
+                            + ['lr_log', 'input_transform_params', 'periodic_pairs'])
             for r in self.training_history:
                 writer.writerow([r['generation'], r['n_train'], r['batch_size'], r['train_time_s'], r['n_val']]
                                 + [r['n_val_per_source'].get(k, 0) for k in sources]
@@ -2473,7 +2788,16 @@ class OFGS:
                                 + [r['val_loss_start_per_source'].get(k) for k in sources]
                                 + [r['val_loss_best_per_source'].get(k) for k in sources]
                                 + [" ".join(f"{l:.6g}@{e}" for e, l in r['lr_log']),
-                                   json.dumps(r.get('input_transform_params'))])
+                                   json.dumps(r.get('input_transform_params')), json.dumps(r.get('periodic_pairs'))])
+
+    def periodic_history_print(self, filename="periodic_history.csv"):
+        """Print the periodic-feature history to CSV: one row per (input, k) added or rejected by the gate"""
+        cols = ['generation', 'input', 'slot', 'k', 'power', 'threshold', 'outputs', 'gate_gain', 'accepted']
+        with open(filename, 'w', newline='') as file:
+            writer = csv.writer(file)
+            writer.writerow(cols)
+            for r in self.periodic_history:
+                writer.writerow([r[c] for c in cols])
 
     def convergence_history_print(self, filename="convergence_history.csv"):
         """Print per-generation performance, running best and convergence flag to CSV"""
@@ -2490,7 +2814,7 @@ class OFGS:
             writer = csv.writer(file)
             writer.writerow(['generation', 'best_fitness' if self.NOBJ == 1 else 'hypervolume', 'n_local', f'local_{self.local_metric}_min', f'local_{self.local_metric}_per_obj',
                              'n_global', 'r2_global_min', 'r2_global_per_obj', 'R_min', 'r_of_R_min',
-                             'R_max', 'r_of_R_max', 'r'])
+                             'R_max', 'r_of_R_max', 'r', 'share_below_log_scale'])
 
             # Create a hypervolume lookup dictionary
             hv_dict = {gen: hv for gen, hv in self.hypervolume_history}
@@ -2502,4 +2826,140 @@ class OFGS:
                 hv_value = hv_dict.get(local[0], 0.0)  # Get hypervolume for this generation
                 writer.writerow([local[0], hv_value, local[1], local[2], local[3],
                                  global_err[1], global_err[2], global_err[3]]
-                                + r_dict.get(local[0], [None] * 5))
+                                + r_dict.get(local[0], [None] * 5) + [self.below_scale_history.get(local[0])])
+
+# --- Statistics helpers of OFGS (pure functions on existing data) -------------------------------------------------
+
+def log_scale_for_target(u, target, floor_factor, decades=(-12.0, 3.0), step=0.05):
+    """
+    Scale s of the signed log z = sign(u) log10(1 + |u| / s) whose transformed data has range / IQR closest to
+    target (output_transformation='automatic'). u : (n,) centered outputs (y - c) of the initial data.
+    The ratio is not monotone in s, so s is searched on a log grid s = max|u| x 10^t, t from decades[0] to
+    decades[1] in steps of `step` decades, with s >= floor_factor x max|u|; ties go to the larger s (milder
+    transform). Returns s (float).
+    """
+    u = np.asarray(u, dtype=float)
+    umax = float(np.max(np.abs(u)))
+    if umax == 0:
+        return 1.0
+    t = np.arange(max(decades[0], np.log10(floor_factor)), decades[1] + step / 2, step)  # (n_s,)
+    s = umax * 10.0 ** t
+    z = np.sign(u)[None, :] * np.log10(1.0 + np.abs(u)[None, :] / s[:, None])  # (n_s, n)
+    q1, q3 = np.percentile(z, [25, 75], axis=1)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        ratio = np.where(q3 > q1, np.ptp(z, axis=1) / (q3 - q1), np.inf)
+    dist = np.abs(ratio - target)
+    return float(s[len(s) - 1 - int(np.argmin(dist[::-1]))])  # last index among the minima: larger s
+
+
+def periodic_features(Xu, pairs):
+    """Sinusoidal features of (input, k) pairs: Xu (n, NDIM) in [0, 1] -> (n, 2 P), pair by pair sin then cos"""
+    if not pairs:
+        return np.empty((len(Xu), 0))
+    ang = 2.0 * np.pi * Xu[:, [i for i, _ in pairs]] * np.array([k for _, k in pairs])  # (n, P)
+    return np.stack([np.sin(ang), np.cos(ang)], axis=2).reshape(len(Xu), -1)
+
+
+def _oof_ridge(F, Z, rng, alpha=1e-3, folds=5):
+    """Out-of-fold ridge predictions of Z (n, m) from the features F (n, p); returns (n, m)"""
+    pred = np.empty_like(Z)
+    for tr, te in KFold(folds, shuffle=True, random_state=int(rng.integers(2**31 - 1))).split(F):
+        pred[te] = Ridge(alpha).fit(F[tr], Z[tr]).predict(F[te]).reshape(len(te), -1)
+    return pred
+
+
+def _smooth_features(Xu, F_ex):
+    """Features of the smooth model: quadratic terms of the inputs + the sinusoids already added"""
+    return np.hstack([PolynomialFeatures(2).fit_transform(Xu), F_ex])
+
+
+def _periodogram(X, R, ks):
+    """
+    Share of the variance of each residual column explained by a least-squares sin + cos fit at k periods.
+    X (n, D) in [0, 1]; R (n, B) residual columns; ks (n_k,). Returns P (B, D, n_k).
+    """
+    Rc = R - R.mean(0)
+    ss = np.maximum(np.sum(Rc ** 2, 0), 1e-300)  # (B,)
+    P = np.empty((R.shape[1], X.shape[1], len(ks)))
+    for j, k in enumerate(ks):
+        S, C = np.sin(2 * np.pi * k * X), np.cos(2 * np.pi * k * X)
+        S -= S.mean(0); C -= C.mean(0)  # (n, D)
+        a, b, c = np.sum(S * S, 0), np.sum(C * C, 0), np.sum(S * C, 0)
+        det = np.maximum(a * b - c ** 2, 1e-300)  # (D,)
+        ps, pc = S.T @ Rc, C.T @ Rc  # (D, B)
+        ess = (b[:, None] * ps ** 2 - 2 * c[:, None] * ps * pc + a[:, None] * pc ** 2) / det[:, None]
+        P[:, :, j] = (ess / ss).T
+    return P
+
+
+def detect_periodic(Xu, Z, F_ex, free, exclude, pa, k_step, k_tol, rng):
+    """
+    Periodogram detection of sinusoidal input-output relations (OFGS periodic_args).
+
+    Xu (n, NDIM) inputs in [0, 1]; Z (n, NOUT) standardized transformed outputs; F_ex (n, 2 P) sinusoids already
+    added; free: input indices with a free slot; exclude {input: [k already added]} (k within 2 k_tol skipped).
+    Residuals R = Z - out-of-fold ridge prediction from quadratic terms + F_ex. Power P[out, input, k] = share of
+    the residual variance explained by sin + cos at k periods (k = periodic_k_min .. periodic_k_max, step k_step).
+    Thresholds: periodic_confidence quantile, over periodic_n_permutations shuffles of the rows of R (all outputs
+    together), of the maximum over outputs, inputs and k (single output), and of the maximum over inputs and k of
+    the power summed over the outputs (summed). An input is found when one output or the sum passes; its best k is
+    refined (step 0.01, +-k_step, within [periodic_k_min, periodic_k_max]) on the summed power. Second stage (periodic_second_stage): a k shared by >= 2 found
+    inputs (within k_tol) is tested at that k alone on the other free inputs (summed power, own permutation
+    threshold). Returns {input: (k, summed power, threshold of the summed power, outputs that passed)}.
+    """
+    R = Z - _oof_ridge(_smooth_features(Xu, F_ex), Z, rng)  # (n, NOUT)
+    n, n_out = R.shape
+    X = Xu[:, free]  # (n, F)
+    ks = np.arange(pa['periodic_k_min'], pa['periodic_k_max'] + k_step / 2, k_step)
+    perms = [rng.permutation(n) for _ in range(int(pa['periodic_n_permutations']))]
+    RR = np.hstack([R] + [R[p] for p in perms])  # (n, NOUT (1 + n_perm)), output blocks per permutation
+    P = _periodogram(X, RR, ks).reshape(1 + len(perms), n_out, len(free), len(ks))
+    S = P.sum(axis=1)  # (1 + n_perm, F, n_k), summed over the outputs
+    q = pa['periodic_confidence']
+    thr1 = np.quantile(P[1:].max(axis=(1, 2, 3)), q)
+    thr_s = np.quantile(S[1:].max(axis=(1, 2)), q)
+    P0, S0 = P[0].copy(), S[0].copy()
+    for f, i in enumerate(free):
+        for k_e in exclude.get(i, []):
+            near = np.abs(ks - k_e) <= 2 * k_tol
+            P0[:, f, near], S0[f, near] = 0.0, 0.0
+    score = np.maximum(P0.max(axis=0) / thr1, S0 / thr_s)  # (F, n_k)
+    found = {}
+    for f, i in enumerate(free):
+        j = int(np.argmax(score[f]))
+        if score[f, j] <= 1:
+            continue
+        fine = np.arange(max(ks[j] - k_step, pa['periodic_k_min']), min(ks[j] + k_step, pa['periodic_k_max']) + 1e-9,
+                         0.01)  # refinement kept within [periodic_k_min, periodic_k_max]
+        k_ref = round(float(fine[np.argmax(_periodogram(X[:, [f]], R, fine)[:, 0, :].sum(axis=0))]), 2)
+        found[i] = (k_ref, float(S0[f, j]), float(thr_s), [o for o in range(n_out) if P0[o, f, j] > thr1])
+    if pa['periodic_second_stage'] and len(found) >= 2:
+        kv = np.array([v[0] for v in found.values()])
+        support = [(np.sum(np.abs(kv - k) <= k_tol), k) for k in kv]
+        cnt, k_c = max(support)
+        rest = [f for f, i in enumerate(free) if i not in found
+                and all(abs(k_c - k_e) > 2 * k_tol for k_e in exclude.get(i, []))]
+        if cnt >= 2 and rest:
+            Pc = _periodogram(X[:, rest], RR, np.array([k_c]))[:, :, 0]  # (NOUT (1 + n_perm), m)
+            Sc = Pc.reshape(1 + len(perms), n_out, len(rest)).sum(axis=1)  # (1 + n_perm, m)
+            thr_c = np.quantile(Sc[1:].max(axis=1), q)
+            for m, f in enumerate(rest):
+                if Sc[0, m] > thr_c:
+                    found[free[f]] = (float(k_c), float(Sc[0, m]), float(thr_c), [])
+    return found
+
+
+def periodic_gate_gain(Xu, Z, F_ex, F_new, rng):
+    """
+    Gate of new sinusoidal features: relative fall of the out-of-fold squared error of a ridge model of Z (n, NOUT)
+    when F_new (n, 2 P_new) and its products with the smooth prediction (y_hat_j F_new: amplitude that varies with the
+    level of the output) are added to the smooth features (quadratic terms + F_ex). Returns 1 - SSE_with / SSE_without.
+    """
+    base = _smooth_features(Xu, F_ex)
+    y_hat = _oof_ridge(base, Z, rng)  # (n, NOUT)
+    sse0 = np.sum((Z - y_hat) ** 2)
+    sse1 = 0.0
+    for j in range(Z.shape[1]):
+        F = np.hstack([base, F_new, y_hat[:, [j]] * F_new])
+        sse1 += np.sum((Z[:, [j]] - _oof_ridge(F, Z[:, [j]], rng)) ** 2)
+    return float(1.0 - sse1 / max(sse0, 1e-300))
