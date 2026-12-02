@@ -124,7 +124,7 @@ class OFGS:
     *OFGS Auxiliary Parameters*
 
     :param init_args: (dict) initialization settings: ``separate_initialization`` (True: OFGS evaluates its own initial sample of ``init_samp_size`` (400) points designed with ``init_samp`` (``Sobol`` or ``Latin-Hypercube``); False: the first population is evaluated completely and becomes the initial training set), ``perma_test_size`` (200 points of the permanent test set for the global accuracy)
-    :param fit_eval_args: (dict) choice of the population points that get a real evaluation: ``real_eval_type`` (``gaussian``: random by rank with Gaussian weights of width ``gauss_k`` (5.0); ``best``: the top-ranked points), ``skip_close_evals`` (False; True also reuses real results within ``delta_conv`` of an evaluated point)
+    :param fit_eval_args: (dict) choice of the population points that get a real evaluation, and the predictions returned to the optimizer: ``real_eval_type`` (``gaussian``: random by rank with Gaussian weights of width ``gauss_k`` (5.0); ``best``: the top-ranked points), ``skip_close_evals`` (False; True also reuses real results within ``delta_conv`` of an evaluated point), ``clip_predictions`` (True: a surrogate prediction returned to the optimizer is never better than the best real value of that objective so far; False: predictions are returned unchanged)
     :param periodic_args: (dict) periodogram-driven sinusoidal input features (Neural-Network with ``input_transforms``): ``periodic_features`` (True), ``periodic_max_per_input`` (2 sin/cos pairs per input), ``periodic_confidence`` (0.95), ``periodic_k_min`` (4), ``periodic_k_max`` (32 periods over the bounds), ``periodic_n_permutations`` (100), ``periodic_persistence`` (2 consecutive detections), ``periodic_gate`` (True), ``periodic_second_stage`` (True)
     :param const_args: (dict) constraint handling (None: every output is an objective): ``obj_const_list`` (``obj`` or ``not_obj`` per output), ``const_limits`` (``{'y<k>': [lower, upper]}``), ``const_eliminate`` (constraints whose breach eliminates an individual), ``const_penalty`` (``['y<k>', ...]`` penalty constraints), ``penalty_type`` (``lin_quad`` (default), ``lin`` or ``quad``: penalty ``S_j (10 r + 100 r^2)``, ``S_j (10 r)`` or ``S_j (100 r^2)`` added to every objective j, r = violation / scale of the constraint), ``penalty_scales`` (None or one scale per penalty constraint; None: the breached limit's absolute value, or the median absolute output over the initial data when that limit is 0), ``output_transform_constraints`` (True: constraint outputs get the same output transformation as the objectives; False: they stay untransformed)
 
@@ -257,11 +257,18 @@ class OFGS:
         #   skip_close_evals    points that already have a real evaluation are never evaluated again (exact
         #                       duplicates); True also reuses an old real result when every standardized input of
         #                       the point lies within +-delta_conv of that old point
+        #   clip_predictions    True (default): every objective value the optimizer receives as a surrogate prediction is
+        #                       clipped at the best real value of that objective so far (min: no lower, max: no
+        #                       higher), over all real evaluations including the permanent test set. Real values
+        #                       are unchanged; the choice of the points to evaluate uses the unclipped predictions.
+        #                       Stops extrapolated predictions far beyond anything evaluated (e.g. negative values
+        #                       of a positive function) from becoming unbeatable elites of the optimizer.
         self.fit_eval_args = self._merge_args("fit_eval_args", fit_eval_args, {
-            'real_eval_type': 'gaussian', 'gauss_k': 5.0, 'skip_close_evals': False})
+            'real_eval_type': 'gaussian', 'gauss_k': 5.0, 'skip_close_evals': False, 'clip_predictions': True})
         self.real_eval_type = self.fit_eval_args['real_eval_type']
         self.gauss_k = self.fit_eval_args['gauss_k']
         self.skip_close_evals = self.fit_eval_args['skip_close_evals']
+        self.clip_predictions = self.fit_eval_args['clip_predictions']
         # const_args (constraint handling; None = no constraints, every fitness output is an objective). Every
         # fitness output y_k (k = 0 .. NOUT-1, the k-th return value of fit_func) is modeled by the surrogate.
         #   obj_const_list   list of NOUT strings, "obj" or "not_obj" (None: all "obj"). Only "obj" outputs are
@@ -477,6 +484,8 @@ class OFGS:
             raise ValueError("fit_eval_args['gauss_k'] must be positive")
         if not isinstance(self.skip_close_evals, bool):
             raise ValueError("fit_eval_args['skip_close_evals'] must be True or False")
+        if not isinstance(self.clip_predictions, bool):
+            raise ValueError("fit_eval_args['clip_predictions'] must be True or False")
         if int(self.gen_conv) != self.gen_conv or self.gen_conv < 1:
             raise ValueError("metric_args['gen_conv'] must be an integer >= 1")
         if self.delta_conv <= 0:
@@ -551,6 +560,8 @@ class OFGS:
         self.r_history = []
         # [generation, n_new_population_evals, n_reused_from_earlier_evals, n_reused_within_generation]
         self.reuse_history = []
+        # generation -> number of returned individuals with at least one clipped objective (clip_predictions)
+        self.clip_history = {}
         # Number of real fitness-function calls per source; looked-up (reused) results are not counted.
         # Total real evaluations = sum(self.real_eval_count.values())
         self.real_eval_count = {'initial': 0, 'perma_test': 0, 'optimization': 0, 'adaptive': 0}
@@ -2290,6 +2301,37 @@ class OFGS:
             print(f"Convergence: running best {best:.6g}, improvement over the last {self.gen_conv} generations "
                   f"{rel_impr:.3%} (delta_conv {self.delta_conv:.3%}) -> is_converged={self.is_converged}")
 
+    def _clip_predicted_objectives(self, outputs, predicted):
+        """
+        clip_predictions: clip the objective columns of the predicted rows of outputs in place at the best real
+        value of each objective so far (mode="min": outputs >= best; "max": outputs <= best).
+
+        outputs : np.ndarray (N, NOUT), original sense; predicted : bool array (N,), rows that hold a surrogate
+        prediction. Records the number of rows with at least one clipped objective in self.clip_history.
+        """
+        _, y = self._all_evaluated()
+        if self.perma_test_fitness is not None:
+            y = list(y) + list(self.perma_test_fitness)
+        rows = np.flatnonzero(predicted)
+        if len(y) == 0 or rows.size == 0:
+            self.clip_history[self.generation] = 0
+            return
+        real = np.asarray(y, dtype=float).reshape(len(y), -1)[:, self.obj_idx]  # (n_real, NOBJ)
+        sub = outputs[np.ix_(rows, self.obj_idx)]                                # (n_pred, NOBJ)
+        if self.mode == "min":
+            bound = np.nanmin(real, axis=0)
+            clipped = sub < bound
+            sub = np.maximum(sub, bound)
+        else:
+            bound = np.nanmax(real, axis=0)
+            clipped = sub > bound
+            sub = np.minimum(sub, bound)
+        outputs[np.ix_(rows, self.obj_idx)] = sub
+        self.clip_history[self.generation] = int(clipped.any(axis=1).sum())
+        if self.verbose and clipped.any():
+            print(f"clip_predictions: {self.clip_history[self.generation]} of {rows.size} predicted individuals "
+                  f"clipped at the best real value(s) {bound}")
+
     def _performance_scores(self, fitnesses):
         """
         Score per individual, higher is better. fitnesses : array (N, NOBJ), original sense.
@@ -2438,6 +2480,9 @@ class OFGS:
         if self.verbose and (n_reused_old or n_reused_same_gen):
             print(f"Reused real results: {n_reused_old} from earlier evaluations, "
                   f"{n_reused_same_gen} from this generation")
+
+        if self.clip_predictions:
+            self._clip_predicted_objectives(final_mixed_fitnesses, labels == 0)
 
         # Constraints on the mixed outputs (N, NOUT) -> returned objectives (N, NOBJ); constraint history
         mixed_outputs = final_mixed_fitnesses
@@ -2814,7 +2859,7 @@ class OFGS:
             writer = csv.writer(file)
             writer.writerow(['generation', 'best_fitness' if self.NOBJ == 1 else 'hypervolume', 'n_local', f'local_{self.local_metric}_min', f'local_{self.local_metric}_per_obj',
                              'n_global', 'r2_global_min', 'r2_global_per_obj', 'R_min', 'r_of_R_min',
-                             'R_max', 'r_of_R_max', 'r', 'share_below_log_scale'])
+                             'R_max', 'r_of_R_max', 'r', 'share_below_log_scale', 'n_clipped'])
 
             # Create a hypervolume lookup dictionary
             hv_dict = {gen: hv for gen, hv in self.hypervolume_history}
@@ -2826,7 +2871,8 @@ class OFGS:
                 hv_value = hv_dict.get(local[0], 0.0)  # Get hypervolume for this generation
                 writer.writerow([local[0], hv_value, local[1], local[2], local[3],
                                  global_err[1], global_err[2], global_err[3]]
-                                + r_dict.get(local[0], [None] * 5) + [self.below_scale_history.get(local[0])])
+                                + r_dict.get(local[0], [None] * 5) + [self.below_scale_history.get(local[0]),
+                                                                      self.clip_history.get(local[0])])
 
 # --- Statistics helpers of OFGS (pure functions on existing data) -------------------------------------------------
 
