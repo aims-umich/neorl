@@ -13,5 +13,7 @@ Hybrid and Neuroevolution Algorithms
    nga
    nhho
    aeo
+   maeo
+   ofgs
    edev
    epso

@@ -178,16 +178,16 @@ setup(
     description="NeuroEvolution Optimisation with Reinforcement Learning",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/mradaideh/neorl",
+    url="https://github.com/aims-umich/neorl",
     author="Majdi I. Radaideh",
-    author_email="radaideh@mit.edu",
+    author_email="radaideh@umich.edu",
     entry_points={
         "console_scripts": [
             "neorl=neorl.scripts:main ",
         ]
     },
     license="MIT",
-    python_requires=">=3.10,<=3.13.15",
+    python_requires=">=3.10,<3.14",
     classifiers=[
         "License :: OSI Approved :: MIT License",
         "Programming Language :: Python :: 3.10",
