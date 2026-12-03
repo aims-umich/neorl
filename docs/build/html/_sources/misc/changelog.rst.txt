@@ -6,7 +6,7 @@ Change Log
 Stable Releases (for users)
 ------------------------------
 
-Release 1.10.0 (2026-11-09)
+Release 1.10.0 (2026-12-02)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. code-block:: bash
