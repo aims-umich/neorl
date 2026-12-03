@@ -178,9 +178,9 @@ setup(
     description="NeuroEvolution Optimisation with Reinforcement Learning",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/mradaideh/neorl",
+    url="https://github.com/aims-umich/neorl",
     author="Majdi I. Radaideh",
-    author_email="radaideh@mit.edu",
+    author_email="radaideh@umich.edu",
     entry_points={
         "console_scripts": [
             "neorl=neorl.scripts:main ",
